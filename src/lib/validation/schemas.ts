@@ -111,3 +111,25 @@ export const supportRequestSchema = z.object({
   subject: z.string().min(3).max(160),
   message: z.string().min(5).max(800),
 });
+
+export const goalCreateSchema = z.object({
+  title: z.string().min(2).max(120),
+  targetAmount: z.number().positive().max(100_000_000),
+  currentAmount: z.number().min(0).max(100_000_000).default(0),
+  targetDate: z.string().min(4).max(20),
+  category: z.enum(["emergency", "long_term", "education", "business", "home", "family"]),
+});
+
+export const goalDeleteSchema = z.object({
+  goalId: z.string().min(1).max(100),
+});
+
+export const budgetTargetSchema = z
+  .object({
+    essentialsPct: z.number().int().min(20).max(90),
+    savingsPct: z.number().int().min(0).max(70),
+    flexiblePct: z.number().int().min(0).max(60),
+  })
+  .refine((v) => v.essentialsPct + v.savingsPct + v.flexiblePct === 100, {
+    message: "Budget allocations must total 100%.",
+  });

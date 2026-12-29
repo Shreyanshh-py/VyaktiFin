@@ -17,7 +17,8 @@ import {
 } from "recharts";
 import { Target, Repeat, Activity } from "lucide-react";
 import { useVyaktiFin } from "@/components/providers/vyaktifin-provider";
-import { formatCategoryLabel, formatDateShort, formatINR, formatPct } from "@/lib/utils";
+import { getLocalizedCategoryLabel, getPageCopy } from "@/lib/i18n/page-labels";
+import { formatDateShort, formatINR, formatPct } from "@/lib/utils";
 import { Badge, Card, MetricCard, PageSkeleton } from "@/components/ui/primitives";
 import type { CustomerIntelligenceBundle, TransactionRecord } from "@/types/domain";
 
@@ -31,7 +32,10 @@ const WINDOWS = [
 ];
 
 export default function FinancialLifePage() {
-  const { activeCustomerId, ready } = useVyaktiFin();
+  const { activeCustomerId, ready, locale } = useVyaktiFin();
+  const copy = getPageCopy(locale).financialLife;
+  const formatCategoryLabel = (cat: TransactionRecord["category"]) =>
+    getLocalizedCategoryLabel(cat, locale);
   const [windowDays, setWindowDays] = useState(180);
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [bundle, setBundle] = useState<CustomerIntelligenceBundle | null>(null);
@@ -67,12 +71,10 @@ export default function FinancialLifePage() {
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-            My Financial Life
+          <h1 className="font-display text-3xl font-medium tracking-tight text-foreground">
+            {copy.title}
           </h1>
-          <p className="text-sm text-muted-foreground">
-            Deep behavioural breakdown calculated strictly from {profile.fullName}&apos;s transactions.
-          </p>
+          <p className="text-xs text-muted-foreground">{copy.subtitle}</p>
         </div>
 
         <div className="flex items-center gap-1 rounded-lg border border-border bg-card p-1">

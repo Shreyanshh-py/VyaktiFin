@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { Compass, CheckCircle2, ShieldCheck, ArrowRight, ArrowLeft } from "lucide-react";
 import { useVyaktiFin } from "@/components/providers/vyaktifin-provider";
+import { getPageCopy } from "@/lib/i18n/page-labels";
 import { Badge, Button, Card, PageSkeleton } from "@/components/ui/primitives";
 import { formatINR } from "@/lib/utils";
 import type { JourneyType } from "@/types/domain";
@@ -30,6 +31,7 @@ const JOURNEY_META: Record<
 
 export default function EasyBankingPage() {
   const { ready, bundle, activeCustomerId, locale, setLocale, refreshCustomer, toast } = useVyaktiFin();
+  const copy = getPageCopy(locale).banking;
   const [activeJourney, setActiveJourney] = useState<JourneyType>("onboarding");
   const [busy, setBusy] = useState(false);
   const [kycMethod, setKycMethod] = useState("Simulated Video KYC");
@@ -87,10 +89,8 @@ export default function EasyBankingPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground">Easy Banking</h1>
-        <p className="text-sm text-muted-foreground">
-          Simple, step-by-step guided demonstrations. Never collects real Aadhaar, PAN, biometrics, or OTPs.
-        </p>
+        <h1 className="font-display text-3xl font-medium tracking-tight text-foreground">{copy.title}</h1>
+        <p className="text-xs text-muted-foreground">{copy.subtitle}</p>
       </div>
 
       {/* Journey Selector Cards */}

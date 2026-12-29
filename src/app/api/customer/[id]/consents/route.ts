@@ -1,14 +1,17 @@
 import { NextResponse } from "next/server";
-import { getRepository } from "@/repositories/demo-repository";
+import { getActiveRepository } from "@/repositories";
 import { consentUpdateSchema, privacyRequestSchema } from "@/lib/validation/schemas";
+import { authorizeCustomerRequest } from "@/lib/security/session";
 
 export async function GET(
-  _req: Request,
+  req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
     const { id } = await context.params;
-    const repo = getRepository();
+    const auth = authorizeCustomerRequest(req, id);
+    if (!auth.allowed) return auth.response;
+    const repo = getActiveRepository();
     const [bundle, history, dataSharing] = await Promise.all([
       repo.getCustomerBundle(id),
       repo.getConsentHistory(id),
@@ -30,12 +33,14 @@ export async function POST(
 ) {
   try {
     const { id } = await context.params;
+    const auth = authorizeCustomerRequest(req, id);
+    if (!auth.allowed) return auth.response;
     const body = await req.json();
     const parsed = consentUpdateSchema.safeParse({ ...body, customerId: id });
     if (!parsed.success) {
       return NextResponse.json({ error: "Invalid consent update", details: parsed.error.flatten() }, { status: 400 });
     }
-    const repo = getRepository();
+    const repo = getActiveRepository();
     await repo.updateConsent(parsed.data);
     const [bundle, history] = await Promise.all([
       repo.getCustomerBundle(id),
@@ -53,12 +58,14 @@ export async function PUT(
 ) {
   try {
     const { id } = await context.params;
+    const auth = authorizeCustomerRequest(req, id);
+    if (!auth.allowed) return auth.response;
     const body = await req.json();
     const parsed = privacyRequestSchema.safeParse({ ...body, customerId: id });
     if (!parsed.success) {
       return NextResponse.json({ error: "Invalid privacy request" }, { status: 400 });
     }
-    const repo = getRepository();
+    const repo = getActiveRepository();
     const entry = await repo.createPrivacyRequest(parsed.data);
     return NextResponse.json({ entry });
   } catch {

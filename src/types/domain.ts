@@ -147,6 +147,13 @@ export interface TransactionRecord {
   createdAt: string;
 }
 
+export interface CustomerBudgetTarget {
+  essentialsPct: number;
+  savingsPct: number;
+  flexiblePct: number;
+  updatedAt: string;
+}
+
 export interface CustomerPreferences {
   id: string;
   customerId: string;
@@ -157,6 +164,7 @@ export interface CustomerPreferences {
   communicationFrequency: "minimal" | "monthly" | "weekly";
   maxActiveRecommendations: number;
   darkMode: boolean;
+  budgetTarget?: CustomerBudgetTarget;
   updatedAt: string;
 }
 

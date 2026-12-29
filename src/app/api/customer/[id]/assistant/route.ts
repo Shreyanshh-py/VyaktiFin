@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
-import { getRepository } from "@/repositories/demo-repository";
+import { getActiveRepository } from "@/repositories";
 import { assistantRequestSchema } from "@/lib/validation/schemas";
 import { generateAssistantResponse } from "@/services/intelligence/conversational-assistant";
 import { checkRateLimit } from "@/lib/security/rate-limit";
+import { authorizeCustomerRequest } from "@/lib/security/session";
 
 export async function GET(
   req: Request,
@@ -10,9 +11,11 @@ export async function GET(
 ) {
   try {
     const { id } = await context.params;
+    const auth = authorizeCustomerRequest(req, id);
+    if (!auth.allowed) return auth.response;
     const url = new URL(req.url);
     const locale = (url.searchParams.get("locale") as "en" | "hi" | "gu") || "en";
-    const repo = getRepository();
+    const repo = getActiveRepository();
     const conversation = await repo.getConversation(id, locale);
     return NextResponse.json({ conversation });
   } catch {
@@ -26,6 +29,8 @@ export async function POST(
 ) {
   try {
     const { id } = await context.params;
+    const auth = authorizeCustomerRequest(req, id);
+    if (!auth.allowed) return auth.response;
     const rl = checkRateLimit(`assistant:${id}`, 40, 60_000);
     if (!rl.allowed) {
       return NextResponse.json({ error: "Too many messages. Please pause briefly." }, { status: 429 });
@@ -35,15 +40,28 @@ export async function POST(
     if (!parsed.success) {
       return NextResponse.json({ error: "Invalid assistant payload" }, { status: 400 });
     }
-    const repo = getRepository();
+    const repo = getActiveRepository();
     if (parsed.data.action === "reset") {
       await repo.resetConversation(id);
       const conversation = await repo.getConversation(id, parsed.data.locale);
       return NextResponse.json({ conversation });
     }
 
-    const bundle = await repo.getCustomerBundle(id);
-    const reply = await generateAssistantResponse(parsed.data.message, bundle, parsed.data.locale);
+    const [bundle, existingConv] = await Promise.all([
+      repo.getCustomerBundle(id),
+      repo.getConversation(id, parsed.data.locale),
+    ]);
+    const recentHistory = existingConv.messages.slice(-6).map((m) => ({
+      role: m.role,
+      content: m.content,
+    }));
+
+    const reply = await generateAssistantResponse(
+      parsed.data.message,
+      bundle,
+      parsed.data.locale,
+      recentHistory
+    );
     const conversation = await repo.appendAssistantExchange({
       customerId: id,
       locale: parsed.data.locale,

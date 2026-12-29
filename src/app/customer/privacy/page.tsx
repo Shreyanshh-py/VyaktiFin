@@ -3,12 +3,14 @@
 import React, { useEffect, useState } from "react";
 import { Lock, ShieldCheck, FileText, History } from "lucide-react";
 import { useVyaktiFin } from "@/components/providers/vyaktifin-provider";
+import { getPageCopy } from "@/lib/i18n/page-labels";
 import { formatDateTime } from "@/lib/utils";
 import { Badge, Button, Card, Modal, PageSkeleton } from "@/components/ui/primitives";
 import type { ConsentHistoryEntry, ConsentPurpose } from "@/types/domain";
 
 export default function PrivacyConsentPage() {
-  const { ready, bundle, activeCustomerId, refreshCustomer, toast } = useVyaktiFin();
+  const { ready, bundle, activeCustomerId, locale, refreshCustomer, toast } = useVyaktiFin();
+  const copy = getPageCopy(locale).privacy;
   const [history, setHistory] = useState<ConsentHistoryEntry[]>([]);
   const [sharing, setSharing] = useState<
     { id: string; recipient: string; purpose: string; date: string; status: string }[]
@@ -82,12 +84,10 @@ export default function PrivacyConsentPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-          Privacy &amp; Consent Centre
+        <h1 className="font-display text-3xl font-medium tracking-tight text-foreground">
+          {copy.title}
         </h1>
-        <p className="text-sm text-muted-foreground">
-          Granular, purpose-specific, revocable consent designed around India&apos;s DPDP Act, 2023 principles.
-        </p>
+        <p className="text-xs text-muted-foreground">{copy.subtitle}</p>
       </div>
 
       {/* Consent Cards */}

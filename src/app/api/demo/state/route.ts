@@ -1,15 +1,22 @@
 import { NextResponse } from "next/server";
-import { getRepository } from "@/repositories/demo-repository";
+import { getActiveRepository } from "@/repositories";
 import { scenarioSwitchSchema } from "@/lib/validation/schemas";
+import { attachSessionCookie } from "@/lib/security/session";
 
 export async function GET() {
   try {
-    const repo = getRepository();
+    const repo = getActiveRepository();
     const [session, customers] = await Promise.all([
       repo.getActiveSession(),
       repo.listCustomers(),
     ]);
-    return NextResponse.json({ session, customers });
+    const res = NextResponse.json({ session, customers });
+    attachSessionCookie(res, {
+      role: session.activeRole,
+      customerId: session.activeCustomerId,
+      issuedAt: Date.now(),
+    });
+    return res;
   } catch {
     return NextResponse.json({ error: "Failed to load demo state" }, { status: 500 });
   }
@@ -25,9 +32,15 @@ export async function POST(req: Request) {
         { status: 400 }
       );
     }
-    const repo = getRepository();
+    const repo = getActiveRepository();
     const result = await repo.switchSession(parsed.data);
-    return NextResponse.json(result);
+    const res = NextResponse.json(result);
+    attachSessionCookie(res, {
+      role: result.activeRole,
+      customerId: result.activeCustomerId,
+      issuedAt: Date.now(),
+    });
+    return res;
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Failed to switch session";
     return NextResponse.json({ error: msg }, { status: msg === "CUSTOMER_NOT_FOUND" ? 404 : 500 });

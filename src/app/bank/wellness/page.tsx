@@ -12,6 +12,7 @@ export default function BankStressIntelligencePage() {
   const { toast } = useVyaktiFin();
   const [inspect, setInspect] = useState<{ name: string; alert: StressAlert } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [notesByCustomer, setNotesByCustomer] = useState<Record<string, string>>({});
 
   if (loading && !data) return <PageSkeleton />;
   if (!data) return null;
@@ -19,14 +20,13 @@ export default function BankStressIntelligencePage() {
   async function updateReview(customerId: string, status: ReviewStatus) {
     setBusyId(customerId);
     try {
+      const notes =
+        notesByCustomer[customerId]?.trim() ||
+        `Reviewer moved status to ${status.replace("_", " ")} via Bank Portal.`;
       const res = await fetch("/api/bank/stress-review", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          customerId,
-          status,
-          notes: `Reviewer moved status to ${status.replace("_", " ")} via Bank Portal.`,
-        }),
+        body: JSON.stringify({ customerId, status, notes }),
       });
       if (!res.ok) throw new Error();
       await reload();
@@ -40,12 +40,12 @@ export default function BankStressIntelligencePage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+      <div className="border-b border-border pb-4">
+        <h1 className="font-display text-3xl font-medium tracking-tight text-foreground">
           Financial Stress Intelligence
         </h1>
-        <p className="text-sm text-muted-foreground">
-          Supportive early-warning monitoring with mandatory human review. Never a definitive default score.
+        <p className="mt-1 text-xs text-muted-foreground">
+          Supportive early-warning monitoring with mandatory human review. Never a default score.
         </p>
       </div>
 
@@ -70,11 +70,14 @@ export default function BankStressIntelligencePage() {
                               : "success"
                         }
                       >
-                        {sa.level.toUpperCase()} · {sa.compositeScore}/100
+                        {sa.level.toUpperCase()} ({sa.compositeScore}/100)
                       </Badge>
                       <Badge tone="neutral">Review: {sa.reviewStatus.replace("_", " ")}</Badge>
                     </div>
                     <p className="mt-1 text-xs text-muted-foreground">{sa.summary}</p>
+                    {sa.reviewerNotes && (
+                      <p className="mt-1 text-[11px] text-primary">Saved note: {sa.reviewerNotes}</p>
+                    )}
                   </div>
                   <Button
                     size="sm"
@@ -95,8 +98,18 @@ export default function BankStressIntelligencePage() {
                   </div>
                 )}
 
-                <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border pt-3">
-                  <span className="text-xs font-medium text-muted-foreground">Human review workflow:</span>
+                <input
+                  type="text"
+                  value={notesByCustomer[b.profile.id] ?? ""}
+                  onChange={(e) =>
+                    setNotesByCustomer((prev) => ({ ...prev, [b.profile.id]: e.target.value }))
+                  }
+                  placeholder="Optional reviewer note saved with next status change..."
+                  className="mt-3 w-full rounded-md border border-input bg-background px-3 py-1.5 text-xs text-foreground"
+                />
+
+                <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
+                  <span className="text-xs font-medium text-muted-foreground">Workflow:</span>
                   {(["new", "under_review", "contacted", "resolved"] as ReviewStatus[]).map((st) => (
                     <Button
                       key={st}
@@ -117,7 +130,7 @@ export default function BankStressIntelligencePage() {
       <Modal
         open={Boolean(inspect)}
         onClose={() => setInspect(null)}
-        title={inspect ? `Stress Signals · ${inspect.name}` : ""}
+        title={inspect ? `Stress signals · ${inspect.name}` : ""}
         subtitle="Multi-signal interpretable early-warning assessment"
       >
         {inspect && <ExplanationPanel explanation={inspect.alert.explanation} mode="bank" />}

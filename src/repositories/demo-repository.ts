@@ -726,6 +726,48 @@ export class DemoRepository implements IVyaktiFinRepository {
     return pref;
   }
 
+  async addGoal(params: {
+    customerId: string;
+    title: string;
+    targetAmount: number;
+    currentAmount: number;
+    targetDate: string;
+    category: "emergency" | "long_term" | "education" | "business" | "home" | "family";
+  }): Promise<CustomerProfile> {
+    const state = loadStore();
+    const profile = state.profiles.find((p) => p.id === params.customerId);
+    if (!profile) throw new Error("CUSTOMER_NOT_FOUND");
+    profile.goals.push({
+      id: generateId("goal"),
+      title: params.title,
+      targetAmount: params.targetAmount,
+      currentAmount: params.currentAmount,
+      targetDate: params.targetDate,
+      category: params.category,
+    });
+    profile.updatedAt = new Date().toISOString();
+    appendAudit(state, {
+      category: "system",
+      customerId: params.customerId,
+      actor: profile.fullName,
+      action: "goal_created",
+      description: `Added savings goal "${params.title}" (target ₹${params.targetAmount.toLocaleString("en-IN")}).`,
+      outcome: "success",
+    });
+    saveStore(state);
+    return profile;
+  }
+
+  async deleteGoal(params: { customerId: string; goalId: string }): Promise<CustomerProfile> {
+    const state = loadStore();
+    const profile = state.profiles.find((p) => p.id === params.customerId);
+    if (!profile) throw new Error("CUSTOMER_NOT_FOUND");
+    profile.goals = profile.goals.filter((g) => g.id !== params.goalId);
+    profile.updatedAt = new Date().toISOString();
+    saveStore(state);
+    return profile;
+  }
+
   async createSupportRequest(params: {
     customerId: string;
     topic: SupportRequest["topic"];

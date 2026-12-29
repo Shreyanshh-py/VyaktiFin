@@ -8,58 +8,71 @@ import type { RecommendationItem } from "@/types/domain";
 
 export default function RecommendationStudioPage() {
   const { data, loading } = useBankData();
-  const [filter, setFilter] = useState<"all" | "recommended" | "suppressed">("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "saved" | "dismissed" | "suppressed">("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
+  const [segmentFilter, setSegmentFilter] = useState("all");
   const [selected, setSelected] = useState<(RecommendationItem & { customerName: string }) | null>(null);
 
   if (loading && !data) return <PageSkeleton />;
   if (!data) return null;
 
-  const allItems = data.bundles.flatMap((b) => [
-    ...b.recommendations.map((r) => ({ ...r, customerName: b.profile.fullName })),
-    ...b.suppressedRecommendations.map((r) => ({ ...r, customerName: b.profile.fullName })),
-  ]);
+  const allItems = data.bundles.flatMap((b) => {
+    const segLabels = b.segments.map((s) => s.label);
+    return [
+      ...b.recommendations.map((r) => ({ ...r, customerName: b.profile.fullName, segLabels })),
+      ...b.suppressedRecommendations.map((r) => ({ ...r, customerName: b.profile.fullName, segLabels })),
+    ];
+  });
 
   const categories = Array.from(new Set(allItems.map((i) => i.productCategory)));
+  const segments = Array.from(new Set(allItems.flatMap((i) => i.segLabels)));
 
   const filtered = allItems.filter((item) => {
-    if (filter === "recommended" && item.reasonCode !== "RECOMMENDED") return false;
-    if (filter === "suppressed" && item.reasonCode === "RECOMMENDED") return false;
+    if (statusFilter === "suppressed" && item.reasonCode === "RECOMMENDED") return false;
+    if (statusFilter !== "all" && statusFilter !== "suppressed" && item.status !== statusFilter) return false;
     if (categoryFilter !== "all" && item.productCategory !== categoryFilter) return false;
+    if (segmentFilter !== "all" && !item.segLabels.includes(segmentFilter)) return false;
     return true;
   });
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+          <h1 className="font-display text-3xl font-medium tracking-tight text-foreground">
             Recommendation Studio
           </h1>
-          <p className="text-sm text-muted-foreground">
-            Inspect every active and suppressed recommendation with exact formula inputs and reason codes.
+          <p className="mt-1 text-xs text-muted-foreground">
+            Inspect active, saved, dismissed, and suppressed recommendations with exact gate reason codes.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex rounded-lg border border-border bg-card p-1">
-            {(["all", "recommended", "suppressed"] as const).map((f) => (
-              <button
-                key={f}
-                type="button"
-                onClick={() => setFilter(f)}
-                className={`rounded-md px-3 py-1 text-xs font-medium capitalize ${
-                  filter === f ? "bg-primary text-primary-foreground" : "text-muted-foreground"
-                }`}
-              >
-                {f}
-              </button>
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
+            className="rounded-md border border-input bg-card px-3 py-1.5 text-xs"
+          >
+            <option value="all">All statuses</option>
+            <option value="active">Active</option>
+            <option value="saved">Saved</option>
+            <option value="dismissed">Dismissed</option>
+            <option value="suppressed">Suppressed</option>
+          </select>
+          <select
+            value={segmentFilter}
+            onChange={(e) => setSegmentFilter(e.target.value)}
+            className="rounded-md border border-input bg-card px-3 py-1.5 text-xs"
+          >
+            <option value="all">All segments</option>
+            {segments.map((s) => (
+              <option key={s} value={s}>{s}</option>
             ))}
-          </div>
+          </select>
           <select
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
-            className="rounded-lg border border-input bg-card px-3 py-1.5 text-xs"
+            className="rounded-md border border-input bg-card px-3 py-1.5 text-xs"
           >
             <option value="all">All categories</option>
             {categories.map((c) => (
@@ -72,12 +85,12 @@ export default function RecommendationStudioPage() {
       <Card className="overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-border bg-muted/50 text-muted-foreground">
+            <thead className="border-b border-border bg-muted/40 text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">Customer</th>
                 <th className="px-4 py-3 font-medium">Product</th>
                 <th className="px-4 py-3 text-right font-medium">Score</th>
-                <th className="px-4 py-3 font-medium">Reason Code</th>
+                <th className="px-4 py-3 font-medium">Reason code</th>
                 <th className="px-4 py-3 font-medium">Status</th>
                 <th className="px-4 py-3 text-right font-medium">Explain</th>
               </tr>
@@ -123,7 +136,7 @@ export default function RecommendationStudioPage() {
         open={Boolean(selected)}
         onClose={() => setSelected(null)}
         title={selected ? `${selected.productName} · ${selected.customerName}` : ""}
-        subtitle={selected ? `Outcome: ${selected.reasonCode} · Weighted Score ${selected.relevanceScore}/100` : ""}
+        subtitle={selected ? `Outcome: ${selected.reasonCode} · Weighted score ${selected.relevanceScore}/100` : ""}
       >
         {selected && <ExplanationPanel explanation={selected.explanation} mode="bank" />}
       </Modal>

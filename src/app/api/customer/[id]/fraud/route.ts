@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
-import { getRepository } from "@/repositories/demo-repository";
+import { getActiveRepository } from "@/repositories";
 import { fraudResponseSchema } from "@/lib/validation/schemas";
 import { checkRateLimit } from "@/lib/security/rate-limit";
+import { authorizeCustomerRequest } from "@/lib/security/session";
 
 export async function POST(
   req: Request,
@@ -9,6 +10,8 @@ export async function POST(
 ) {
   try {
     const { id } = await context.params;
+    const auth = authorizeCustomerRequest(req, id);
+    if (!auth.allowed) return auth.response;
     const rl = checkRateLimit(`fraud:${id}`, 30, 60_000);
     if (!rl.allowed) {
       return NextResponse.json({ error: "Rate limit exceeded. Please try again shortly." }, { status: 429 });
@@ -18,7 +21,7 @@ export async function POST(
     if (!parsed.success) {
       return NextResponse.json({ error: "Invalid fraud verification action" }, { status: 400 });
     }
-    const repo = getRepository();
+    const repo = getActiveRepository();
     const result = await repo.respondToFraudAlert(parsed.data);
     const bundle = await repo.getCustomerBundle(id);
     return NextResponse.json({ ...result, fraudAlerts: bundle.fraudAlerts, fraudCases: bundle.fraudCases });
@@ -28,12 +31,14 @@ export async function POST(
 }
 
 export async function PUT(
-  _req: Request,
+  req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
     const { id } = await context.params;
-    const repo = getRepository();
+    const auth = authorizeCustomerRequest(req, id);
+    if (!auth.allowed) return auth.response;
+    const repo = getActiveRepository();
     const txn = await repo.triggerSuspiciousTransaction(id);
     const bundle = await repo.getCustomerBundle(id);
     return NextResponse.json({ transaction: txn, fraudAlerts: bundle.fraudAlerts });

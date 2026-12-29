@@ -5,6 +5,12 @@ import type {
 import { FAQ_KNOWLEDGE_BASE } from "@/data/faq-knowledge";
 import { formatCategoryLabel, formatINR, formatPct } from "@/lib/utils";
 import { canUseAssistantContext } from "./consent-and-suppression-engine";
+import {
+  callAnthropic,
+  callGemini,
+  callOpenAI,
+  type LlmTurn,
+} from "./llm-providers";
 
 export interface AssistantReply {
   content: string;
@@ -276,7 +282,8 @@ function buildGroundedFallbackReply(
 export async function generateAssistantResponse(
   query: string,
   bundle: CustomerIntelligenceBundle,
-  locale: SupportedLocale
+  locale: SupportedLocale,
+  history: LlmTurn[] = []
 ): Promise<AssistantReply> {
   const sanitized = sanitizeUserInput(query);
   const provider = process.env.VYAKTIFIN_LLM_PROVIDER ?? "fallback";
@@ -286,8 +293,7 @@ export async function generateAssistantResponse(
     return buildGroundedFallbackReply(sanitized, bundle, locale);
   }
 
-  // Optional external LLM adapter when explicitly configured
-  if (provider === "openai" && process.env.OPENAI_API_KEY) {
+  if (provider === "openai" || provider === "anthropic" || provider === "gemini") {
     try {
       const hasContext = canUseAssistantContext(bundle.consents);
       const minimalContext = hasContext
@@ -305,39 +311,24 @@ export async function generateAssistantResponse(
           }
         : { note: "Customer withdrew assistant_context consent. Do not disclose account figures." };
 
-      const res = await fetch("https://api.openai.com/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
-        },
-        body: JSON.stringify({
-          model: process.env.VYAKTIFIN_LLM_MODEL || "gpt-4o-mini",
-          temperature: 0.2,
-          messages: [
-            {
-              role: "system",
-              content: `You are VyaktiFin Assistant, a helpful, safe Indian banking education companion. Respond strictly in locale "${locale}". Never invent balances, interest rates, or loan approvals. Never ask for OTP, passwords, Aadhaar, or PAN. Demo context: ${JSON.stringify(minimalContext)}`,
-            },
-            { role: "user", content: sanitized },
+      const systemPrompt = `You are VyaktiFin Assistant, a helpful, safe Indian banking education companion. Respond strictly in locale "${locale}". Never invent balances, interest rates, or loan approvals. Never ask for OTP, passwords, Aadhaar, or PAN. Keep answers concise (under 140 words). Demo context: ${JSON.stringify(minimalContext)}`;
+
+      const text =
+        provider === "openai"
+          ? await callOpenAI({ systemPrompt, userMessage: sanitized, history })
+          : provider === "anthropic"
+            ? await callAnthropic({ systemPrompt, userMessage: sanitized, history })
+            : await callGemini({ systemPrompt, userMessage: sanitized, history });
+
+      if (text) {
+        return {
+          content: text,
+          providerUsed: provider,
+          suggestedLinks: [
+            { label: "Smart Recommendations", href: "/customer/recommendations" },
+            { label: "Financial Wellness", href: "/customer/wellness" },
           ],
-        }),
-      });
-      if (res.ok) {
-        const json = (await res.json()) as {
-          choices?: { message?: { content?: string } }[];
         };
-        const text = json.choices?.[0]?.message?.content?.trim();
-        if (text) {
-          return {
-            content: text,
-            providerUsed: "openai",
-            suggestedLinks: [
-              { label: "Smart Recommendations", href: "/customer/recommendations" },
-              { label: "Financial Wellness", href: "/customer/wellness" },
-            ],
-          };
-        }
       }
     } catch {
       // Gracefully fall through to deterministic engine

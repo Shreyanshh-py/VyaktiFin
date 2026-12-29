@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { Sparkles, Bookmark, X, Info, ShieldCheck, CheckCircle2 } from "lucide-react";
 import { useVyaktiFin } from "@/components/providers/vyaktifin-provider";
+import { getPageCopy } from "@/lib/i18n/page-labels";
 import {
   Badge,
   Button,
@@ -16,7 +17,8 @@ import { ExplanationPanel } from "@/components/shared/explanation-panel";
 import type { RecommendationItem } from "@/types/domain";
 
 export default function SmartRecommendationsPage() {
-  const { ready, bundle, activeCustomerId, refreshCustomer, toast } = useVyaktiFin();
+  const { ready, bundle, activeCustomerId, locale, refreshCustomer, toast } = useVyaktiFin();
+  const copy = getPageCopy(locale).recommendations;
   const [tab, setTab] = useState<"active" | "suppressed">("active");
   const [selected, setSelected] = useState<RecommendationItem | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -61,12 +63,10 @@ export default function SmartRecommendationsPage() {
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-            Smart Recommendations
+          <h1 className="font-display text-3xl font-medium tracking-tight text-foreground">
+            {copy.title}
           </h1>
-          <p className="text-sm text-muted-foreground">
-            Illustrative products scored transparently with hard consent, affordability, and stress gates.
-          </p>
+          <p className="text-xs text-muted-foreground">{copy.subtitle}</p>
         </div>
 
         <div className="flex rounded-lg border border-border bg-card p-1">

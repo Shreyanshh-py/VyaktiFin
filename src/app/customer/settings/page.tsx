@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { RotateCcw, Sun, Moon, Check } from "lucide-react";
 import { useVyaktiFin } from "@/components/providers/vyaktifin-provider";
+import { getPageCopy } from "@/lib/i18n/page-labels";
 import { LOCALE_REGISTRY } from "@/lib/i18n/translations";
 import { Badge, Button, Card, PageSkeleton } from "@/components/ui/primitives";
 import type { SupportedLocale } from "@/types/domain";
@@ -22,6 +23,8 @@ export default function CustomerSettingsPage() {
   } = useVyaktiFin();
 
   const [saving, setSaving] = useState(false);
+
+  const copy = getPageCopy(locale).settings;
 
   if (!ready || !bundle) return <PageSkeleton />;
 
@@ -52,12 +55,10 @@ export default function CustomerSettingsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-          Profile &amp; Settings
+        <h1 className="font-display text-3xl font-medium tracking-tight text-foreground">
+          {copy.title}
         </h1>
-        <p className="text-sm text-muted-foreground">
-          Manage your language, appearance, and recommendation frequency preferences.
-        </p>
+        <p className="text-xs text-muted-foreground">{copy.subtitle}</p>
       </div>
 
       {/* Fictional Profile Card */}

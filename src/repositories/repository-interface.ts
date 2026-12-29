@@ -101,6 +101,17 @@ export interface IVyaktiFinRepository {
     updates: Partial<Omit<CustomerPreferences, "id" | "customerId" | "updatedAt">>;
   }): Promise<CustomerPreferences>;
 
+  addGoal(params: {
+    customerId: string;
+    title: string;
+    targetAmount: number;
+    currentAmount: number;
+    targetDate: string;
+    category: "emergency" | "long_term" | "education" | "business" | "home" | "family";
+  }): Promise<CustomerProfile>;
+
+  deleteGoal(params: { customerId: string; goalId: string }): Promise<CustomerProfile>;
+
   createSupportRequest(params: {
     customerId: string;
     topic: SupportRequest["topic"];

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { getRepository } from "@/repositories/demo-repository";
+import { getActiveRepository } from "@/repositories";
+import { authorizeCustomerRequest } from "@/lib/security/session";
 
 export async function GET(
   req: Request,
@@ -7,13 +8,16 @@ export async function GET(
 ) {
   try {
     const { id } = await context.params;
+    const auth = authorizeCustomerRequest(req, id);
+    if (!auth.allowed) return auth.response;
+
     const url = new URL(req.url);
     const windowDaysRaw = Number(url.searchParams.get("windowDays") ?? "180");
     const windowDays = Number.isFinite(windowDaysRaw)
       ? Math.max(7, Math.min(365, windowDaysRaw))
       : 180;
 
-    const repo = getRepository();
+    const repo = getActiveRepository();
     const [bundle, transactions] = await Promise.all([
       repo.getCustomerBundle(id, windowDays),
       repo.getCustomerTransactions(id, windowDays),

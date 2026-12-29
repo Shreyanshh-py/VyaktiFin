@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
-import { getRepository } from "@/repositories/demo-repository";
+import { getActiveRepository } from "@/repositories";
 import { preferencesUpdateSchema } from "@/lib/validation/schemas";
+import { authorizeCustomerRequest } from "@/lib/security/session";
 
 export async function POST(
   req: Request,
@@ -8,6 +9,8 @@ export async function POST(
 ) {
   try {
     const { id } = await context.params;
+    const auth = authorizeCustomerRequest(req, id);
+    if (!auth.allowed) return auth.response;
     const body = await req.json();
     const parsed = preferencesUpdateSchema.safeParse({ ...body, customerId: id });
     if (!parsed.success) {
@@ -24,7 +27,7 @@ export async function POST(
     const cleaned = Object.fromEntries(
       Object.entries(updates).filter(([, v]) => v !== undefined)
     );
-    const repo = getRepository();
+    const repo = getActiveRepository();
     const preferences = await repo.updatePreferences({ customerId: id, updates: cleaned });
     return NextResponse.json({ preferences });
   } catch {
