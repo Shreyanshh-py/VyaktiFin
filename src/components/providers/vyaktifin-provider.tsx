@@ -100,7 +100,7 @@ export function VyaktiFinProvider({ children }: { children: React.ReactNode }) {
   const bootstrap = useCallback(async () => {
     try {
       const res = await fetch("/api/demo/state", { cache: "no-store" });
-      if (!res.ok) throw new Error("Failed to initialize demo");
+      if (!res.ok) throw new Error("Failed to initialize state");
       const json = (await res.json()) as {
         session: { activeCustomerId: string; activeRole: UserRole };
         customers: CustomerProfile[];
@@ -108,13 +108,22 @@ export function VyaktiFinProvider({ children }: { children: React.ReactNode }) {
       setCustomers(json.customers);
       setActiveCustomerId(json.session.activeCustomerId);
       setActiveRole(json.session.activeRole);
-      await loadCustomer(json.session.activeCustomerId);
+      try {
+        await loadCustomer(json.session.activeCustomerId);
+      } catch {
+        // Fallback gracefully to first customer if stale cookie pointed to a removed profile
+        const fallbackId = json.customers[0]?.id;
+        if (fallbackId && fallbackId !== json.session.activeCustomerId) {
+          setActiveCustomerId(fallbackId);
+          await loadCustomer(fallbackId).catch(() => {});
+        }
+      }
     } catch {
-      toast("Could not load demo state. Try refreshing.", "error");
+      // Quietly handle initial boot error without toast spam on auth pages
     } finally {
       setReady(true);
     }
-  }, [loadCustomer, toast]);
+  }, [loadCustomer]);
 
   useEffect(() => {
     void bootstrap();

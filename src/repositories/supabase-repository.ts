@@ -50,45 +50,51 @@ export class SupabaseRepository implements IVyaktiFinRepository {
   }
 
   async listCustomers(): Promise<CustomerProfile[]> {
+    // Keep the local intelligence engine profiles synchronized with any Supabase-created users
+    const local = await this.fallback.listCustomers();
     const client = this.getClient();
-    if (!client) return this.fallback.listCustomers();
+    if (!client) return local;
     const { data, error } = await client
       .from("customer_profiles")
       .select("id,user_id,full_name,age,occupation,employment_type,city,tier,preferred_locale,scenario_id,account_number_masked,goals,monthly_emi_commitment,created_at,updated_at");
-    if (error || !data || data.length === 0) return this.fallback.listCustomers();
-    return data.map((row) => {
-      const fullName = String(row.full_name ?? "");
-      const initials = fullName
-        .split(" ")
-        .map((p) => p[0] ?? "")
-        .join("")
-        .slice(0, 2)
-        .toUpperCase();
-      return {
-        id: String(row.id),
-        userId: String(row.user_id),
-        fullName,
-        displayFirstName: fullName.split(" ")[0] ?? fullName,
-        age: Number(row.age),
-        occupation: String(row.occupation),
-        employmentType: row.employment_type as CustomerProfile["employmentType"],
-        city: String(row.city),
-        tier: row.tier as CustomerProfile["tier"],
-        preferredLocale: row.preferred_locale as SupportedLocale,
-        scenarioId: row.scenario_id as DemoScenarioId,
-        scenarioTitle: String(row.scenario_id).replace(/_/g, " "),
-        scenarioSummary: "Loaded from Supabase PostgreSQL profile.",
-        accountNumberMasked: String(row.account_number_masked),
-        memberSince: String(row.created_at).slice(0, 10),
-        goals: Array.isArray(row.goals) ? (row.goals as CustomerProfile["goals"]) : [],
-        monthlyEmiCommitment: Number(row.monthly_emi_commitment ?? 0),
-        upcomingEmiDate: "",
-        avatarInitials: initials || "VF",
-        personaBadge: String(row.employment_type).replace(/_/g, " "),
-        createdAt: String(row.created_at),
-        updatedAt: String(row.updated_at),
-      };
-    });
+    if (error || !data || data.length === 0) return local;
+    const existingIds = new Set(local.map((c) => c.id));
+    const extras: CustomerProfile[] = data
+      .filter((row) => !existingIds.has(String(row.id)))
+      .map((row) => {
+        const fullName = String(row.full_name ?? "");
+        const initials = fullName
+          .split(" ")
+          .map((p) => p[0] ?? "")
+          .join("")
+          .slice(0, 2)
+          .toUpperCase();
+        return {
+          id: String(row.id),
+          userId: String(row.user_id),
+          fullName,
+          displayFirstName: fullName.split(" ")[0] ?? fullName,
+          age: Number(row.age),
+          occupation: String(row.occupation),
+          employmentType: row.employment_type as CustomerProfile["employmentType"],
+          city: String(row.city),
+          tier: row.tier as CustomerProfile["tier"],
+          preferredLocale: row.preferred_locale as SupportedLocale,
+          scenarioId: row.scenario_id as DemoScenarioId,
+          scenarioTitle: "Personal Account",
+          scenarioSummary: "Verified personal banking account.",
+          accountNumberMasked: String(row.account_number_masked),
+          memberSince: String(row.created_at).slice(0, 10),
+          goals: Array.isArray(row.goals) ? (row.goals as CustomerProfile["goals"]) : [],
+          monthlyEmiCommitment: Number(row.monthly_emi_commitment ?? 0),
+          upcomingEmiDate: "",
+          avatarInitials: initials || "VF",
+          personaBadge: "Account Holder",
+          createdAt: String(row.created_at),
+          updatedAt: String(row.updated_at),
+        };
+      });
+    return [...local, ...extras];
   }
 
   async getCustomerBundle(customerId: string, windowDays?: number): Promise<CustomerIntelligenceBundle> {

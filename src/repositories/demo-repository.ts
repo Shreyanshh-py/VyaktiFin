@@ -798,18 +798,22 @@ export class DemoRepository implements IVyaktiFinRepository {
     initialDeposit: number;
     consentsGranted: ConsentPurpose[];
     kycSimulated: boolean;
+    forcedId?: string;
+    forcedUserId?: string;
+    maskedAccount?: string;
   }): Promise<CustomerProfile> {
     const state = loadStore();
     const emailKey = params.email.trim().toLowerCase();
     if (!state.customerCredentials) state.customerCredentials = {};
-    if (state.customerCredentials[emailKey]) {
+    if (state.customerCredentials[emailKey] && !params.forcedId) {
       throw new Error("EMAIL_ALREADY_EXISTS");
     }
 
     const now = new Date().toISOString();
-    const customerId = generateId("cust");
+    const customerId = params.forcedId ?? generateId("cust");
     const accountId = generateId("acc");
     const last4 = String(Math.floor(1000 + Math.random() * 8999));
+    const maskedNum = params.maskedAccount ?? `XXXX XXXX ${last4}`;
     const initials = params.fullName
       .trim()
       .split(/\s+/)
@@ -820,7 +824,7 @@ export class DemoRepository implements IVyaktiFinRepository {
 
     const profile: CustomerProfile = {
       id: customerId,
-      userId: generateId("usr"),
+      userId: params.forcedUserId ?? generateId("usr"),
       fullName: params.fullName.trim(),
       displayFirstName: params.fullName.trim().split(/\s+/)[0] ?? params.fullName.trim(),
       age: 28,
@@ -830,14 +834,14 @@ export class DemoRepository implements IVyaktiFinRepository {
       tier: params.tier,
       preferredLocale: params.locale,
       scenarioId: "healthy_savings",
-      scenarioTitle: "New Onboarded Account (Simulated)",
-      scenarioSummary: "Created through VyaktiFin guided multilingual account opening with simulated PAN/Aadhaar verification.",
-      accountNumberMasked: `XXXX XXXX ${last4}`,
+      scenarioTitle: "Active Personal Account",
+      scenarioSummary: "Verified personal banking account connected to VyaktiFin intelligence.",
+      accountNumberMasked: maskedNum,
       memberSince: now.slice(0, 10),
       monthlyEmiCommitment: 0,
       upcomingEmiDate: "",
       avatarInitials: initials || "VF",
-      personaBadge: "New Digital User",
+      personaBadge: "Account Holder",
       goals: [
         {
           id: generateId("goal"),
@@ -856,7 +860,7 @@ export class DemoRepository implements IVyaktiFinRepository {
       id: accountId,
       customerId,
       accountType: params.accountType,
-      accountNumberMasked: `XXXX XXXX ${last4}`,
+      accountNumberMasked: maskedNum,
       balance: params.initialDeposit,
       currency: "INR",
       updatedAt: now,

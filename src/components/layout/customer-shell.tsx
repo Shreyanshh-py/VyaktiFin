@@ -180,7 +180,7 @@ export function CustomerShell({ children }: { children: React.ReactNode }) {
               <Menu className="h-5 w-5" />
             </button>
             <span className="hidden text-xs text-muted-foreground sm:inline">
-              {bundle?.profile.scenarioTitle ?? "Customer banking"} (demo data)
+              {bundle?.profile.scenarioTitle ?? "Personal banking"}
             </span>
           </div>
 

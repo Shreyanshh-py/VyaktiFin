@@ -96,8 +96,8 @@ export default function CustomerAuthPage() {
             Are you new to VyaktiFin?
           </h1>
           <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-            Open a simulated bank account with step-by-step guidance in 6 Indian languages, or sign
-            in to an existing account.
+            Open a new VyaktiFin account with guided setup in 6 Indian languages, or sign in to an
+            existing account.
           </p>
         </motion.div>
 
@@ -121,8 +121,8 @@ export default function CustomerAuthPage() {
                     New user: Create account
                   </h2>
                   <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                    Guided, voice-narrated account opening in English, Hindi, Gujarati, Marathi,
-                    Tamil, and Telugu with simulated PAN and Aadhaar verification.
+                    Guided, voice-assisted account opening in English, Hindi, Gujarati, Marathi,
+                    Tamil, and Telugu with instant PAN and Aadhaar verification.
                   </p>
                 </div>
                 <Link
@@ -216,7 +216,7 @@ export default function CustomerAuthPage() {
                 <p className="mt-4 text-center text-xs text-muted-foreground">
                   New here?{" "}
                   <Link href="/customer/open-account" className="font-medium text-primary hover:underline">
-                    Create a demo account
+                    Create an account
                   </Link>
                 </p>
               </Card>

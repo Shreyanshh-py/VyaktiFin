@@ -10,7 +10,6 @@ import {
   ArrowLeft,
   CheckCircle2,
   ShieldCheck,
-  Sparkles,
 } from "lucide-react";
 import {
   ONBOARDING_LANGS,
@@ -18,29 +17,33 @@ import {
   type OnboardingLang,
 } from "@/lib/i18n/onboarding-locales";
 import { useVoiceSpeech } from "@/lib/hooks/use-voice-speech";
-import { Badge, Button, Card, LogoMark } from "@/components/ui/primitives";
-import type { ConsentPurpose } from "@/types/domain";
+import { OCCUPATION_OPTIONS, GOAL_OPTIONS } from "@/data/occupations";
+import { resolveCityTier } from "@/data/indian-cities";
+import { CityPicker } from "@/components/ui/city-picker";
+import { Button, LogoMark } from "@/components/ui/primitives";
 
-function maskPan(v: string): string {
-  const clean = v.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10);
-  if (clean.length <= 4) return clean;
-  return `${"X".repeat(Math.max(0, clean.length - 4))}${clean.slice(-4)}`;
-}
+const PAN_REGEX = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
 
-function maskAadhaar(v: string): string {
-  const digits = v.replace(/\D/g, "").slice(0, 12);
-  if (digits.length <= 4) return digits;
-  return `XXXX XXXX ${digits.slice(-4)}`;
-}
+const STEP_LABELS = ["Language", "Personal details", "Identity verification", "Account setup"];
 
-const CONSENT_OPTIONS: { purpose: ConsentPurpose; label: string }[] = [
-  { purpose: "transaction_analysis", label: "Transaction analysis and spending charts" },
-  { purpose: "personalised_recommendations", label: "Personalised product suggestions" },
-  { purpose: "financial_wellness", label: "Early financial wellness guidance" },
-  { purpose: "assistant_context", label: "Grounded assistant context" },
-  { purpose: "fraud_analysis", label: "Suraksha anomaly monitoring" },
-  { purpose: "communication_preferences", label: "Optional updates in my language" },
+const STEP_HEADINGS = [
+  "Select your preferred language",
+  "Personal details",
+  "Verify your identity",
+  "Choose account and opening deposit",
 ];
+
+const STEP_SUBTITLES = [
+  "Choose the language you are most comfortable using across VyaktiFin.",
+  "Create your login credentials and select your city and occupation from the list.",
+  "Enter your PAN and Aadhaar numbers for instant format verification.",
+  "Pick your account type, primary financial goal, and opening deposit amount.",
+];
+
+function formatAadhaarDisplay(raw: string): string {
+  const digits = raw.replace(/\D/g, "").slice(0, 12);
+  return digits.replace(/(\d{4})(?=\d)/g, "$1 ");
+}
 
 export default function OpenAccountWizardPage() {
   const [step, setStep] = useState(0);
@@ -52,96 +55,102 @@ export default function OpenAccountWizardPage() {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [city, setCity] = useState("Pune");
-  const [tier, setTier] = useState<"Tier 1" | "Tier 2" | "Tier 3">("Tier 2");
-  const [occupation, setOccupation] = useState("Salaried Professional");
+  const [city, setCity] = useState("");
+  const [occupation, setOccupation] = useState("");
+  const [customOccupation, setCustomOccupation] = useState("");
 
-  // Step 2: Simulated PAN & Aadhaar (kept ONLY in client state & masked immediately)
-  const [panSample, setPanSample] = useState("");
-  const [aadhaarSample, setAadhaarSample] = useState("");
+  // Step 2: Identity (sent securely over HTTPS to server for verification & hashed storage)
+  const [panNumber, setPanNumber] = useState("");
+  const [aadhaarNumber, setAadhaarNumber] = useState("");
 
-  // Step 3: Verification animation
-  const [simVerified, setSimVerified] = useState(false);
-  const [verifying, setVerifying] = useState(false);
-
-  // Step 4: Account & goal
+  // Step 3: Account setup
   const [accountType, setAccountType] = useState<"savings" | "current">("savings");
-  const [initialDeposit, setInitialDeposit] = useState(25000);
-  const [goalTitle, setGoalTitle] = useState("Emergency Savings Buffer");
-
-  // Step 5: Consents
-  const [consents, setConsents] = useState<ConsentPurpose[]>([
-    "transaction_analysis",
-    "personalised_recommendations",
-    "financial_wellness",
-    "assistant_context",
-    "fraud_analysis",
-  ]);
+  const [goalTitle, setGoalTitle] = useState(GOAL_OPTIONS[0]!.value);
+  const [initialDeposit, setInitialDeposit] = useState("25000");
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  function autoFillFictionalIds() {
-    setPanSample("DEMOQ1234K");
-    setAadhaarSample("900011112222");
+  const minDeposit = accountType === "current" ? 5000 : 1000;
+  const cleanPan = panNumber.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const cleanAadhaar = aadhaarNumber.replace(/\D/g, "");
+  const depositNum = Number(initialDeposit || 0);
+
+  function validateStep(current: number): string | null {
+    if (current === 1) {
+      if (fullName.trim().length < 2) return "Enter your full name.";
+      if (!email.includes("@") || !email.includes(".")) return "Enter a valid email address.";
+      if (password.length < 6) return "Password must be at least 6 characters.";
+      if (!city) return "Select your city from the searchable list.";
+      if (!occupation) return "Select your occupation from the list.";
+      if (occupation === "Other" && customOccupation.trim().length < 2) {
+        return "Specify your occupation.";
+      }
+    }
+    if (current === 2) {
+      if (!PAN_REGEX.test(cleanPan)) {
+        return "Enter a valid 10-character PAN (e.g. ABCDE1234F).";
+      }
+      if (cleanAadhaar.length !== 12) {
+        return "Enter a valid 12-digit Aadhaar number.";
+      }
+    }
+    if (current === 3) {
+      if (!Number.isFinite(depositNum) || depositNum < minDeposit) {
+        return `Minimum opening deposit for a ${accountType} account is ₹${minDeposit.toLocaleString("en-IN")}.`;
+      }
+    }
+    return null;
+  }
+
+  function handleNext() {
+    const issue = validateStep(step);
+    if (issue) {
+      setError(issue);
+      return;
+    }
     setError(null);
+    stopSpeaking();
+    setStep((s) => Math.min(3, s + 1));
   }
 
-  function runSimulatedVerification() {
-    setVerifying(true);
-    setTimeout(() => {
-      setVerifying(false);
-      setSimVerified(true);
-    }, 1100);
-  }
-
-  function canAdvance(): boolean {
-    if (step === 1) {
-      return fullName.trim().length >= 2 && email.includes("@") && password.length >= 6;
+  async function handleSubmit() {
+    const issue = validateStep(3);
+    if (issue) {
+      setError(issue);
+      return;
     }
-    if (step === 2) {
-      return panSample.trim().length >= 6 && aadhaarSample.replace(/\D/g, "").length >= 8;
-    }
-    if (step === 3) {
-      return simVerified;
-    }
-    return true;
-  }
-
-  async function submitAccount() {
     setSubmitting(true);
     setError(null);
     try {
-      // Strictly maps regional onboarding language to supported app locale (en/hi/gu)
       const appLocale = lang === "hi" || lang === "mr" ? "hi" : lang === "gu" ? "gu" : "en";
-      // NOTE: Raw simulated PAN & Aadhaar values are NOT sent to the server. Only kycSimulated: true.
       const res = await fetch("/api/auth/customer-signup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          fullName,
-          email,
+          fullName: fullName.trim(),
+          email: email.trim().toLowerCase(),
           password,
           city,
-          tier,
-          accountType,
           occupation,
-          locale: appLocale,
+          customOccupation: occupation === "Other" ? customOccupation.trim() : undefined,
+          panNumber: cleanPan,
+          aadhaarNumber: cleanAadhaar,
+          accountType,
           goalTitle,
-          initialDeposit: Number(initialDeposit),
-          consentsGranted: consents,
-          kycSimulated: true,
+          initialDeposit: depositNum,
+          locale: appLocale,
         }),
       });
       const json = (await res.json()) as { error?: string };
       if (!res.ok) {
-        setError(json.error ?? "Unable to open demo account.");
+        setError(json.error ?? "Unable to complete account opening.");
         setSubmitting(false);
         return;
       }
       window.location.assign("/customer");
     } catch {
-      setError("Network error while creating account.");
+      setError("Network error. Please try again.");
       setSubmitting(false);
     }
   }
@@ -153,58 +162,58 @@ export default function OpenAccountWizardPage() {
           <Link href="/customer/auth">
             <LogoMark />
           </Link>
-          <Badge tone="warning">{pack.steps[2]}: Simulation Only</Badge>
+          <span className="text-xs text-muted-foreground">Account Opening</span>
         </div>
       </header>
 
-      <main className="mx-auto max-w-[820px] px-4 py-8 sm:px-6 sm:py-12">
-        {/* Progress Bar */}
-        <div className="mb-8">
-          <div className="mb-2 flex items-center justify-between text-xs text-muted-foreground">
-            <span>Step {step + 1} of 6</span>
-            <span className="font-medium text-foreground">{pack.steps[step]}</span>
+      <main className="mx-auto max-w-[740px] px-4 py-10 sm:px-6 sm:py-14">
+        {/* Clean Step Indicator */}
+        <div className="mb-10">
+          <div className="mb-2.5 flex items-center justify-between text-xs text-muted-foreground">
+            <span>Step {step + 1} of 4</span>
+            <span className="font-medium text-foreground">{STEP_LABELS[step]}</span>
           </div>
-          <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+          <div className="h-1 overflow-hidden rounded-full bg-muted">
             <motion.div
               className="h-full bg-primary"
               initial={false}
-              animate={{ width: `${((step + 1) / 6) * 100}%` }}
+              animate={{ width: `${((step + 1) / 4) * 100}%` }}
               transition={{ duration: 0.25, ease: [0.23, 1, 0.32, 1] }}
             />
           </div>
-          <div className="mt-2 hidden grid-cols-6 gap-1 text-center text-[10px] text-muted-foreground sm:grid">
-            {pack.steps.map((label, idx) => (
-              <span key={label} className={idx <= step ? "font-medium text-foreground" : ""}>
-                {label}
-              </span>
-            ))}
-          </div>
         </div>
 
-        <Card className="p-6 sm:p-8">
-          <div className="mb-6 flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
-            <h1 className="font-display text-2xl font-medium tracking-tight text-foreground sm:text-3xl">
-              {pack.headings[step]}
-            </h1>
+        <div className="border-t border-border pt-7">
+          <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h1 className="font-display text-3xl font-medium tracking-tight text-foreground sm:text-4xl">
+                {step === 0 ? pack.headings[0] : STEP_HEADINGS[step]}
+              </h1>
+              <p className="mt-2 text-sm text-muted-foreground">
+                {step === 0 ? pack.narration[0] : STEP_SUBTITLES[step]}
+              </p>
+            </div>
             <button
               type="button"
-              onClick={() => (isSpeaking ? stopSpeaking() : speak(pack.narration[step] ?? "", lang))}
-              className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors duration-150 ease-ui hover:bg-muted"
+              onClick={() =>
+                isSpeaking
+                  ? stopSpeaking()
+                  : speak(step === 0 ? pack.narration[0] : STEP_SUBTITLES[step] ?? "", lang)
+              }
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border border-border px-3 text-xs font-medium text-foreground transition-colors duration-150 ease-ui hover:bg-muted"
             >
               {isSpeaking ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
-              {isSpeaking ? "Stop" : pack.listenBtn}
+              {isSpeaking ? "Stop" : "Listen"}
             </button>
           </div>
-
-          <p className="mb-5 text-sm leading-relaxed text-muted-foreground">{pack.narration[step]}</p>
 
           <AnimatePresence mode="wait">
             <motion.div
               key={`${lang}-${step}`}
-              initial={{ opacity: 0, x: 12 }}
+              initial={{ opacity: 0, x: 10 }}
               animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -12 }}
-              transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
+              exit={{ opacity: 0, x: -10 }}
+              transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
             >
               {/* STEP 0: Language */}
               {step === 0 && (
@@ -217,7 +226,7 @@ export default function OpenAccountWizardPage() {
                       className={`rounded-md border p-4 text-left transition-colors duration-150 ease-ui ${
                         lang === l.code
                           ? "border-primary bg-primary/10 text-foreground"
-                          : "border-border hover:bg-muted/60"
+                          : "border-border hover:bg-muted/50"
                       }`}
                     >
                       <div className="text-base font-semibold">{l.nativeLabel}</div>
@@ -227,254 +236,263 @@ export default function OpenAccountWizardPage() {
                 </div>
               )}
 
-              {/* STEP 1: Fictional Personal Details */}
+              {/* STEP 1: Personal Details with Searchable City & Occupation Dropdown */}
               {step === 1 && (
                 <div className="grid gap-4 sm:grid-cols-2">
                   <label className="block text-xs">
-                    <span className="font-medium text-foreground">Full name (fictional)</span>
+                    <span className="font-medium text-foreground">Full name</span>
                     <input
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
-                      placeholder="e.g., Priya Nair"
-                      className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground"
+                      placeholder="As on your PAN card"
+                      className="mt-1.5 h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                     />
                   </label>
                   <label className="block text-xs">
-                    <span className="font-medium text-foreground">Email (demo login)</span>
+                    <span className="font-medium text-foreground">Email address</span>
                     <input
                       type="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="priya@demo.example"
-                      className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground"
+                      placeholder="name@example.com"
+                      className="mt-1.5 h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                     />
                   </label>
                   <label className="block text-xs">
-                    <span className="font-medium text-foreground">Password (min 6 chars)</span>
+                    <span className="font-medium text-foreground">Create password</span>
                     <input
                       type="password"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Create a password"
-                      className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground"
+                      placeholder="Minimum 6 characters"
+                      className="mt-1.5 h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                     />
                   </label>
-                  <label className="block text-xs">
-                    <span className="font-medium text-foreground">Occupation</span>
-                    <input
+
+                  <div className="text-xs">
+                    <div className="mb-1.5 flex items-center justify-between">
+                      <span className="font-medium text-foreground">City</span>
+                      {city && (
+                        <span className="text-[11px] text-primary">
+                          Auto-classified: {resolveCityTier(city)}
+                        </span>
+                      )}
+                    </div>
+                    <CityPicker
+                      value={city}
+                      onChange={(c) => {
+                        setCity(c.name);
+                        setError(null);
+                      }}
+                    />
+                  </div>
+
+                  <label className="block text-xs sm:col-span-2">
+                    <span className="font-medium text-foreground">Occupation / profession</span>
+                    <select
                       value={occupation}
                       onChange={(e) => setOccupation(e.target.value)}
-                      className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground"
-                    />
-                  </label>
-                  <label className="block text-xs">
-                    <span className="font-medium text-foreground">City</span>
-                    <input
-                      value={city}
-                      onChange={(e) => setCity(e.target.value)}
-                      className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground"
-                    />
-                  </label>
-                  <label className="block text-xs">
-                    <span className="font-medium text-foreground">City tier</span>
-                    <select
-                      value={tier}
-                      onChange={(e) => setTier(e.target.value as typeof tier)}
-                      className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground"
+                      className="mt-1.5 h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                     >
-                      <option value="Tier 1">Tier 1</option>
-                      <option value="Tier 2">Tier 2</option>
-                      <option value="Tier 3">Tier 3</option>
+                      <option value="">Select occupation...</option>
+                      {OCCUPATION_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
                     </select>
                   </label>
+
+                  {occupation === "Other" && (
+                    <label className="block text-xs sm:col-span-2">
+                      <span className="font-medium text-foreground">Specify your profession</span>
+                      <input
+                        value={customOccupation}
+                        onChange={(e) => setCustomOccupation(e.target.value)}
+                        placeholder="Enter your profession"
+                        className="mt-1.5 h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                      />
+                    </label>
+                  )}
                 </div>
               )}
 
-              {/* STEP 2: Simulated PAN & Aadhaar */}
+              {/* STEP 2: PAN & Aadhaar Verification */}
               {step === 2 && (
-                <div className="space-y-4">
-                  <div className="rounded-md border border-amber-600/35 bg-amber-500/10 p-3.5 text-xs text-foreground">
-                    {pack.simWarning}
-                  </div>
+                <div className="space-y-5">
                   <div className="grid gap-4 sm:grid-cols-2">
                     <label className="block text-xs">
-                      <span className="font-medium text-foreground">{pack.panLabel}</span>
+                      <span className="font-medium text-foreground">PAN card number</span>
                       <input
-                        value={panSample}
-                        onChange={(e) => setPanSample(e.target.value.toUpperCase())}
-                        placeholder="DEMOQ1234K"
-                        className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm uppercase tracking-wider text-foreground tabular-nums"
+                        value={panNumber}
+                        onChange={(e) =>
+                          setPanNumber(
+                            e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10)
+                          )
+                        }
+                        placeholder="ABCDE1234F"
+                        maxLength={10}
+                        className="mt-1.5 h-10 w-full rounded-md border border-input bg-background px-3 text-sm uppercase tracking-[0.1em] text-foreground tabular-nums focus:outline-none focus:ring-2 focus:ring-ring"
                       />
-                      {panSample && (
-                        <span className="mt-1 block text-[11px] text-muted-foreground">
-                          Masked preview: {maskPan(panSample)} (never sent raw to server)
-                        </span>
-                      )}
+                      <span className="mt-1 block text-[11px] text-muted-foreground">
+                        {PAN_REGEX.test(cleanPan) ? (
+                          <span className="inline-flex items-center gap-1 text-primary">
+                            <CheckCircle2 className="h-3 w-3" /> Valid PAN format
+                          </span>
+                        ) : (
+                          "10-character alphanumeric (e.g. ABCDE1234F)"
+                        )}
+                      </span>
                     </label>
+
                     <label className="block text-xs">
-                      <span className="font-medium text-foreground">{pack.aadhaarLabel}</span>
+                      <span className="font-medium text-foreground">Aadhaar number</span>
                       <input
-                        value={aadhaarSample}
-                        onChange={(e) => setAadhaarSample(e.target.value)}
-                        placeholder="9000 1111 2222"
-                        className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm tracking-wider text-foreground tabular-nums"
+                        value={formatAadhaarDisplay(aadhaarNumber)}
+                        onChange={(e) =>
+                          setAadhaarNumber(e.target.value.replace(/\D/g, "").slice(0, 12))
+                        }
+                        placeholder="XXXX XXXX XXXX"
+                        maxLength={14}
+                        className="mt-1.5 h-10 w-full rounded-md border border-input bg-background px-3 text-sm tracking-[0.08em] text-foreground tabular-nums focus:outline-none focus:ring-2 focus:ring-ring"
                       />
-                      {aadhaarSample && (
-                        <span className="mt-1 block text-[11px] text-muted-foreground">
-                          Masked preview: {maskAadhaar(aadhaarSample)} (never sent raw to server)
-                        </span>
-                      )}
+                      <span className="mt-1 block text-[11px] text-muted-foreground">
+                        {cleanAadhaar.length === 12 ? (
+                          <span className="inline-flex items-center gap-1 text-primary">
+                            <CheckCircle2 className="h-3 w-3" /> Valid 12-digit format
+                          </span>
+                        ) : (
+                          "12 digits (stored hashed and masked)"
+                        )}
+                      </span>
                     </label>
                   </div>
-                  <Button type="button" variant="outline" size="sm" onClick={autoFillFictionalIds}>
-                    <Sparkles className="h-3.5 w-3.5" /> {pack.autoFillBtn}
-                  </Button>
+
+                  <div className="flex items-start gap-2.5 rounded-md border border-border bg-muted/40 p-3.5 text-xs text-muted-foreground">
+                    <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                    <span>
+                      Your PAN and Aadhaar numbers are verified server-side and stored as SHA-256
+                      hashes alongside masked display digits only.
+                    </span>
+                  </div>
                 </div>
               )}
 
-              {/* STEP 3: Simulated Identity Check */}
+              {/* STEP 3: Account Type, Primary Goal Selector, Opening Deposit */}
               {step === 3 && (
-                <div className="rounded-md border border-border bg-muted/30 p-6 text-center">
-                  {simVerified ? (
-                    <motion.div
-                      initial={{ opacity: 0, scale: 0.94 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      transition={{ duration: 0.25, ease: [0.23, 1, 0.32, 1] }}
-                    >
-                      <CheckCircle2 className="mx-auto h-10 w-10 text-primary" />
-                      <div className="mt-3 text-base font-semibold text-foreground">
-                        Simulated verification complete
-                      </div>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        Masked PAN {maskPan(panSample)} and Aadhaar {maskAadhaar(aadhaarSample)} confirmed in demo mode only.
-                      </p>
-                    </motion.div>
-                  ) : (
-                    <div>
-                      <ShieldCheck className="mx-auto h-10 w-10 text-muted-foreground" />
-                      <p className="mt-3 text-xs text-muted-foreground">
-                        Click below to simulate an instant e-KYC identity match (zero real documents or camera needed).
-                      </p>
-                      <Button className="mt-4" onClick={runSimulatedVerification} disabled={verifying}>
-                        {verifying ? "Simulating check..." : "Run simulated verification"}
-                      </Button>
+                <div className="space-y-6">
+                  <div>
+                    <div className="mb-2 text-xs font-medium text-foreground">Account type</div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {(["savings", "current"] as const).map((t) => (
+                        <button
+                          key={t}
+                          type="button"
+                          onClick={() => {
+                            setAccountType(t);
+                            if (t === "current" && Number(initialDeposit) < 5000) {
+                              setInitialDeposit("5000");
+                            }
+                          }}
+                          className={`rounded-md border p-4 text-left transition-colors duration-150 ease-ui ${
+                            accountType === t
+                              ? "border-primary bg-primary/10"
+                              : "border-border hover:bg-muted/50"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="text-sm font-semibold capitalize text-foreground">
+                              {t} account
+                            </span>
+                            <span className="text-[11px] font-medium text-muted-foreground tabular-nums">
+                              Min ₹{t === "current" ? "5,000" : "1,000"}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            {t === "savings"
+                              ? "Everyday personal, salaried, and family savings."
+                              : "Business cash-flow tracking for owners and traders."}
+                          </p>
+                        </button>
+                      ))}
                     </div>
-                  )}
-                </div>
-              )}
-
-              {/* STEP 4: Account Type & Goal */}
-              {step === 4 && (
-                <div className="space-y-4">
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {(["savings", "current"] as const).map((t) => (
-                      <button
-                        key={t}
-                        type="button"
-                        onClick={() => setAccountType(t)}
-                        className={`rounded-md border p-4 text-left transition-colors duration-150 ease-ui ${
-                          accountType === t ? "border-primary bg-primary/10" : "border-border hover:bg-muted/50"
-                        }`}
-                      >
-                        <div className="text-sm font-semibold capitalize text-foreground">{t} account</div>
-                        <div className="mt-1 text-xs text-muted-foreground">
-                          {t === "savings"
-                            ? "Ideal for salaried, student, and family everyday savings."
-                            : "Built for shop owners and freelancers with business receipts."}
-                        </div>
-                      </button>
-                    ))}
                   </div>
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <label className="block text-xs">
-                      <span className="font-medium text-foreground">Primary financial goal</span>
-                      <input
-                        value={goalTitle}
-                        onChange={(e) => setGoalTitle(e.target.value)}
-                        className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground"
-                      />
-                    </label>
-                    <label className="block text-xs">
-                      <span className="font-medium text-foreground">Simulated opening deposit (INR)</span>
-                      <input
-                        type="number"
-                        min={1000}
-                        step={1000}
-                        value={initialDeposit}
-                        onChange={(e) => setInitialDeposit(Number(e.target.value))}
-                        className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm tabular-nums text-foreground"
-                      />
-                    </label>
-                  </div>
-                </div>
-              )}
 
-              {/* STEP 5: Granular Consents */}
-              {step === 5 && (
-                <div className="space-y-2.5">
-                  {CONSENT_OPTIONS.map((opt) => {
-                    const checked = consents.includes(opt.purpose);
-                    return (
-                      <label
-                        key={opt.purpose}
-                        className="flex cursor-pointer items-center justify-between gap-3 rounded-md border border-border px-4 py-3 text-sm transition-colors duration-150 ease-ui hover:bg-muted/40"
-                      >
-                        <span className="text-foreground">{opt.label}</span>
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() =>
-                            setConsents((prev) =>
-                              checked ? prev.filter((p) => p !== opt.purpose) : [...prev, opt.purpose]
-                            )
-                          }
-                          className="h-4 w-4 accent-primary"
-                        />
-                      </label>
-                    );
-                  })}
-                  {error && (
-                    <p className="rounded-md border border-red-600/30 bg-red-500/10 p-3 text-xs text-red-700 dark:text-red-300">
-                      {error}
-                    </p>
-                  )}
+                  <div>
+                    <div className="mb-2 text-xs font-medium text-foreground">
+                      Primary financial goal
+                    </div>
+                    <div className="grid gap-2.5 sm:grid-cols-2">
+                      {GOAL_OPTIONS.map((g) => (
+                        <button
+                          key={g.value}
+                          type="button"
+                          onClick={() => setGoalTitle(g.value)}
+                          className={`rounded-md border px-3.5 py-3 text-left transition-colors duration-150 ease-ui ${
+                            goalTitle === g.value
+                              ? "border-primary bg-primary/10"
+                              : "border-border hover:bg-muted/50"
+                          }`}
+                        >
+                          <div className="text-xs font-semibold text-foreground">{g.label}</div>
+                          <div className="mt-0.5 text-[11px] text-muted-foreground">
+                            {g.description}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <label className="block max-w-xs text-xs">
+                    <span className="font-medium text-foreground">
+                      Opening deposit (INR, minimum ₹{minDeposit.toLocaleString("en-IN")})
+                    </span>
+                    <input
+                      type="number"
+                      min={minDeposit}
+                      step={500}
+                      value={initialDeposit}
+                      onChange={(e) => setInitialDeposit(e.target.value)}
+                      className="mt-1.5 h-10 w-full rounded-md border border-input bg-background px-3 text-sm tabular-nums text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                    />
+                  </label>
                 </div>
               )}
             </motion.div>
           </AnimatePresence>
 
+          {error && (
+            <p className="mt-5 rounded-md border border-red-600/35 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-700 dark:text-red-300">
+              {error}
+            </p>
+          )}
+
           <div className="mt-8 flex items-center justify-between border-t border-border pt-5">
             <Button
               variant="outline"
-              size="sm"
+              size="md"
               disabled={step === 0 || submitting}
               onClick={() => {
+                setError(null);
                 stopSpeaking();
                 setStep((s) => Math.max(0, s - 1));
               }}
             >
-              <ArrowLeft className="h-3.5 w-3.5" /> {pack.backBtn}
+              <ArrowLeft className="h-4 w-4" /> Back
             </Button>
 
-            {step < 5 ? (
-              <Button
-                size="sm"
-                disabled={!canAdvance()}
-                onClick={() => {
-                  stopSpeaking();
-                  setStep((s) => Math.min(5, s + 1));
-                }}
-              >
-                {pack.nextBtn} <ArrowRight className="h-3.5 w-3.5" />
+            {step < 3 ? (
+              <Button size="md" onClick={handleNext}>
+                Continue <ArrowRight className="h-4 w-4" />
               </Button>
             ) : (
-              <Button size="sm" disabled={submitting} onClick={() => void submitAccount()}>
-                {submitting ? "Opening account..." : pack.finishBtn}
-                <ArrowRight className="h-3.5 w-3.5" />
+              <Button size="md" disabled={submitting} onClick={() => void handleSubmit()}>
+                {submitting ? "Opening account..." : "Open account"}
+                <ArrowRight className="h-4 w-4" />
               </Button>
             )}
           </div>
-        </Card>
+        </div>
       </main>
     </div>
   );
