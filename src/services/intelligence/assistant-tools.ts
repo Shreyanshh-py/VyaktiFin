@@ -13,6 +13,7 @@ export const ALLOWED_ASSISTANT_TOOLS = [
   "get_monthly_spending",
   "get_upcoming_emis",
   "get_savings_summary",
+  "get_health_score",
   "get_recommendations",
   "explain_product",
   "get_onboarding_status",
@@ -79,6 +80,19 @@ export async function executeAssistantTool(params: {
           formattedSavings: formatINR(bundle.features.monthlySavings),
           savingsRatePct: bundle.features.savingsRatePct,
           balanceBufferMonths: bundle.features.availableBalanceMonths,
+        },
+      };
+
+    case "get_health_score":
+      return {
+        tool,
+        ok: true,
+        data: {
+          healthScore: bundle.features.healthScore ?? 0,
+          burnRateDaily: bundle.features.burnRateDaily ?? 0,
+          projectedMonthEndBalance: bundle.features.projectedMonthEndBalance ?? bundle.account.balance,
+          fixedExpenseRatioPct: bundle.features.fixedExpenseRatioPct ?? 0,
+          stressLevel: bundle.stressAlert.level,
         },
       };
 

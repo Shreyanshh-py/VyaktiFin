@@ -149,12 +149,17 @@ export default function CustomerDashboardPage() {
           </div>
         </div>
         <div className="col-span-2 py-4 md:col-span-1 md:pl-4">
-          <div className="text-xs text-muted-foreground">{t.dashboard.upcomingEmi}</div>
+          <div className="text-xs text-muted-foreground">Health score</div>
           <div className="mt-1.5 text-xl font-semibold tracking-tight tabular-nums text-foreground">
-            {formatINR(features.emiCommitments)}
+            {features.healthScore ?? 0}
+            <span className="text-xs font-normal text-muted-foreground">/100</span>
           </div>
           <div className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
-            {features.emiCommitments > 0 ? `${formatPct(features.emiToIncomeRatioPct)} of income` : "No active EMI"}
+            {features.projectedMonthEndBalance !== undefined
+              ? `Proj. ${formatINR(features.projectedMonthEndBalance)}`
+              : features.emiCommitments > 0
+                ? `${formatPct(features.emiToIncomeRatioPct)} EMI`
+                : "No active EMI"}
           </div>
         </div>
       </div>

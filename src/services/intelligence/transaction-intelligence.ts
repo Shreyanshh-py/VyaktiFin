@@ -5,7 +5,9 @@ import type {
   TransactionCategory,
   TransactionRecord,
 } from "@/types/domain";
-import { round2 } from "@/lib/utils";
+import { clamp, round2 } from "@/lib/utils";
+
+export const TXN_MODEL_VERSION = "vyaktifin-txn-v1.5.0";
 
 const DISCRETIONARY_CATEGORIES: Set<TransactionCategory> = new Set([
   "entertainment",
@@ -15,15 +17,15 @@ const DISCRETIONARY_CATEGORIES: Set<TransactionCategory> = new Set([
 
 function monthKey(iso: string): string {
   const d = new Date(iso);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, "0");
   return `${y}-${m}`;
 }
 
 function monthLabel(key: string): string {
   const [y, m] = key.split("-");
-  const d = new Date(Number(y), Number(m) - 1, 1);
-  return d.toLocaleDateString("en-IN", { month: "short", year: "2-digit" });
+  const d = new Date(Date.UTC(Number(y), Number(m) - 1, 15));
+  return d.toLocaleDateString("en-IN", { month: "short", year: "2-digit", timeZone: "UTC" });
 }
 
 function mean(values: number[]): number {
@@ -38,9 +40,24 @@ function stdDev(values: number[]): number {
   return Math.sqrt(variance);
 }
 
+function isOpeningDeposit(t: TransactionRecord): boolean {
+  if (t.type !== "credit") return false;
+  if (t.category === "transfers" && /opening balance|initial deposit/i.test(`${t.merchant} ${t.description}`)) {
+    return true;
+  }
+  return false;
+}
+
 /**
- * Deterministic rolling-window feature extraction engine (vyaktifin-txn-v1.4.0).
+ * Deterministic rolling-window feature extraction engine (vyaktifin-txn-v1.5.0).
  * Pure arithmetic — never delegates calculations to an LLM.
+ *
+ * Accounting invariants:
+ * - REVERSED transactions are excluded completely.
+ * - Own-account transfers & savings sweeps are excluded from income/expense totals.
+ * - Opening balance deposits are treated as liquidity, not recurring earned income.
+ * - Refunds offset expenses instead of inflating income.
+ * - UTC month bucketing ensures identical outputs across cloud regions (Vercel iad1) and local IST.
  */
 export function computeFinancialFeatures(params: {
   customerId: string;
@@ -50,14 +67,12 @@ export function computeFinancialFeatures(params: {
   windowDays?: number;
 }): FinancialFeatures {
   const { customerId, currentBalance, monthlyEmiFallback = 0, windowDays = 180 } = params;
-  // Exclude REVERSED transactions so failed payments never inflate income or expenditure.
-  // Exclude own-account transfers from income/expenditure totals (still count savings transfers separately).
+
   const activeTransactions = params.transactions.filter((t) => t.status !== "REVERSED");
   const sorted = [...activeTransactions].sort(
     (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
   );
 
-  // Anchor to the latest transaction date so historical seeded data stays deterministic
   const anchorTime =
     sorted.length > 0
       ? new Date(sorted[sorted.length - 1]!.timestamp).getTime()
@@ -65,10 +80,9 @@ export function computeFinancialFeatures(params: {
   const windowCutoff = anchorTime - windowDays * 24 * 60 * 60 * 1000;
   const filtered = sorted.filter((t) => new Date(t.timestamp).getTime() >= windowCutoff);
 
-  // Group all transactions by calendar month for monthly series
   const monthBuckets = new Map<
     string,
-    { income: number; expenses: number; savings: number; emi: number; txns: TransactionRecord[] }
+    { income: number; expenses: number; savings: number; emi: number; recurringDebits: number; txns: TransactionRecord[] }
   >();
 
   for (const t of sorted) {
@@ -78,15 +92,17 @@ export function computeFinancialFeatures(params: {
       expenses: 0,
       savings: 0,
       emi: 0,
+      recurringDebits: 0,
       txns: [],
     };
     if (t.isOwnAccountTransfer || t.category === "savings") {
       if (t.category === "savings" && t.type === "debit") {
         bucket.savings += t.amount;
       }
+    } else if (isOpeningDeposit(t)) {
+      // Account liquidity deposit — intentionally excluded from earned income.
     } else if (t.type === "credit") {
       if (t.isRefund) {
-        // Refunds offset expenses rather than inflating income.
         bucket.expenses = Math.max(0, bucket.expenses - t.amount);
       } else {
         bucket.income += t.amount;
@@ -96,6 +112,9 @@ export function computeFinancialFeatures(params: {
       if (t.category === "emi") {
         bucket.emi += t.amount;
       }
+      if (t.isRecurring) {
+        bucket.recurringDebits += t.amount;
+      }
     }
     bucket.txns.push(t);
     monthBuckets.set(key, bucket);
@@ -103,7 +122,6 @@ export function computeFinancialFeatures(params: {
 
   const orderedMonthKeys = Array.from(monthBuckets.keys()).sort();
 
-  // Compute approximate ending balances walking backwards from currentBalance
   const monthlySeriesRaw: MonthlyCashflow[] = [];
   let runningBalance = currentBalance;
   for (let i = orderedMonthKeys.length - 1; i >= 0; i--) {
@@ -124,7 +142,6 @@ export function computeFinancialFeatures(params: {
     runningBalance = runningBalance - netSavings;
   }
 
-  // Filter series based on requested windowDays for display
   const monthsToKeep = windowDays <= 30 ? 2 : windowDays <= 90 ? 3 : 6;
   const monthlySeries = monthlySeriesRaw.slice(-Math.max(1, monthsToKeep));
 
@@ -134,7 +151,6 @@ export function computeFinancialFeatures(params: {
   const incomeStd = stdDev(allIncomes);
   const incomeVariabilityCv = avgMonthlyIncome > 0 ? round2(incomeStd / avgMonthlyIncome) : 0;
 
-  // Recent month vs prior months baseline (excluding savings transfers)
   const latestMonth = monthlySeriesRaw[monthlySeriesRaw.length - 1];
   const priorMonths = monthlySeriesRaw.slice(0, -1);
   const recent30DayExpenses = round2(latestMonth?.expenses ?? 0);
@@ -164,6 +180,14 @@ export function computeFinancialFeatures(params: {
   const emiToIncomeRatioPct =
     avgMonthlyIncome > 0 ? round2((emiCommitments / avgMonthlyIncome) * 100) : 0;
 
+  const latestBucket = orderedMonthKeys.length
+    ? monthBuckets.get(orderedMonthKeys[orderedMonthKeys.length - 1]!)
+    : undefined;
+  const fixedExpenseRatioPct =
+    avgMonthlyIncome > 0 && latestBucket
+      ? round2((latestBucket.recurringDebits / avgMonthlyIncome) * 100)
+      : 0;
+
   const startBalance =
     monthlySeriesRaw.length >= 2 ? monthlySeriesRaw[0]!.endBalance : currentBalance;
   const balanceTrendPct =
@@ -172,13 +196,20 @@ export function computeFinancialFeatures(params: {
   const availableBalanceMonths =
     recent30DayExpenses > 0 ? round2(currentBalance / recent30DayExpenses) : 6;
 
-  // Category spend inside filtered window (excluding credits and internal savings transfers)
+  // Daily burn rate & conservative month-end projection
+  const burnRateDaily = round2(recent30DayExpenses / 30);
+  const anchorDate = new Date(anchorTime);
+  const daysInMonth = new Date(Date.UTC(anchorDate.getUTCFullYear(), anchorDate.getUTCMonth() + 1, 0)).getUTCDate();
+  const remainingDays = Math.max(0, daysInMonth - anchorDate.getUTCDate());
+  const projectedMonthEndBalance = round2(Math.max(0, currentBalance - burnRateDaily * remainingDays));
+
+  // Category breakdown inside filtered window
   const catMap = new Map<TransactionCategory, { amount: number; count: number }>();
   let totalDebitForBreakdown = 0;
   let discretionaryTotal = 0;
 
   for (const t of filtered) {
-    if (t.type !== "debit" || t.category === "savings") continue;
+    if (t.type !== "debit" || t.category === "savings" || t.isOwnAccountTransfer) continue;
     const prev = catMap.get(t.category) ?? { amount: 0, count: 0 };
     prev.amount += t.amount;
     prev.count += 1;
@@ -217,6 +248,15 @@ export function computeFinancialFeatures(params: {
     (m) => m.endBalance < Math.max(25000, avgMonthlyExpenses * 0.5)
   ).length;
 
+  // Transparent composite Financial Health Score (0–100)
+  // Components: Savings Rate (35), Buffer Months (25), EMI Headroom (25), Expense Stability (15)
+  const hasHistory = avgMonthlyIncome > 0 || recent30DayExpenses > 0;
+  const savingsPts = hasHistory ? clamp((savingsRatePct / 30) * 35, 0, 35) : 18;
+  const bufferPts = clamp((availableBalanceMonths / 3) * 25, 0, 25);
+  const emiPts = hasHistory ? clamp(((50 - emiToIncomeRatioPct) / 50) * 25, 0, 25) : 20;
+  const stabPts = hasHistory ? clamp(15 - Math.max(0, expenseGrowthPct) * 0.4, 0, 15) : 10;
+  const healthScore = Math.round(clamp(savingsPts + bufferPts + emiPts + stabPts, 0, 100));
+
   return {
     customerId,
     windowDays,
@@ -243,5 +283,10 @@ export function computeFinancialFeatures(params: {
     hasUpcomingEmi: emiCommitments > 0,
     discretionarySpendPct,
     lowBalanceDaysCount,
+    burnRateDaily,
+    projectedMonthEndBalance,
+    fixedExpenseRatioPct,
+    healthScore,
+    totalTransactionCount: sorted.length,
   };
 }

@@ -218,6 +218,11 @@ export interface FinancialFeatures {
   hasUpcomingEmi: boolean;
   discretionarySpendPct: number;
   lowBalanceDaysCount: number;
+  burnRateDaily?: number;
+  projectedMonthEndBalance?: number;
+  fixedExpenseRatioPct?: number;
+  healthScore?: number;
+  totalTransactionCount?: number;
 }
 
 export interface SegmentAssignment {

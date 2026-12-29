@@ -203,5 +203,87 @@ describe("VyaktiFin Intelligence Engines", () => {
       );
       expect(blocked.content.toLowerCase()).toContain("cannot");
     });
+
+    it("excludes opening balance deposits from earned income and computes healthScore & burnRateDaily", () => {
+      const f = computeFinancialFeatures({
+        customerId: "new_cust",
+        currentBalance: 25000,
+        transactions: [
+          {
+            id: "open_1",
+            customerId: "new_cust",
+            accountId: "acc_1",
+            amount: 25000,
+            type: "credit",
+            category: "transfers",
+            merchant: "Opening Balance Credit",
+            description: "Initial account opening deposit",
+            timestamp: "2026-12-20T10:00:00.000Z",
+            isRecurring: false,
+            createdAt: "2026-12-20T10:00:00.000Z",
+          },
+        ],
+      });
+      expect(f.avgMonthlyIncome).toBe(0);
+      expect(f.recent30DayExpenses).toBe(0);
+      expect(f.burnRateDaily).toBe(0);
+      expect(f.healthScore).toBeGreaterThan(0);
+      expect(f.healthScore).toBeLessThanOrEqual(100);
+    });
+
+    it("fires cold-start Suraksha alert on new-device late-night high-value debit", () => {
+      const alerts = detectFraudAnomalies([
+        {
+          id: "susp_cold",
+          customerId: "new_cust",
+          accountId: "acc_1",
+          amount: 42000,
+          type: "debit",
+          category: "shopping",
+          merchant: "Overseas Tech Store",
+          description: "Late-night order",
+          timestamp: "2026-12-27T21:15:00.000Z", // 02:45 AM IST
+          isRecurring: false,
+          isNewMerchant: true,
+          deviceTag: "new_device",
+          locationCity: "Remote",
+          createdAt: "2026-12-27T21:15:00.000Z",
+        },
+      ]);
+      expect(alerts.length).toBe(1);
+      expect(alerts[0]!.anomalyScore).toBeGreaterThanOrEqual(60);
+    });
+
+    it("ignores REVERSED transactions inside fraud detection and adds Location Change signal", () => {
+      const history = [
+        { id: "h1", customerId: "c", accountId: "a", amount: 1200, type: "debit" as const, category: "groceries" as const, merchant: "DMart", description: "g", timestamp: "2026-11-01T10:00:00Z", isRecurring: false, locationCity: "Indore", createdAt: "2026-11-01T10:00:00Z" },
+        { id: "h2", customerId: "c", accountId: "a", amount: 1400, type: "debit" as const, category: "groceries" as const, merchant: "DMart", description: "g", timestamp: "2026-11-10T10:00:00Z", isRecurring: false, locationCity: "Indore", createdAt: "2026-11-10T10:00:00Z" },
+        { id: "h3", customerId: "c", accountId: "a", amount: 1100, type: "debit" as const, category: "transport" as const, merchant: "Fuel", description: "f", timestamp: "2026-11-20T10:00:00Z", isRecurring: false, locationCity: "Indore", createdAt: "2026-11-20T10:00:00Z" },
+        { id: "h4", customerId: "c", accountId: "a", amount: 1500, type: "debit" as const, category: "shopping" as const, merchant: "Store", description: "s", timestamp: "2026-11-25T10:00:00Z", isRecurring: false, locationCity: "Indore", createdAt: "2026-11-25T10:00:00Z" },
+        { id: "rev", customerId: "c", accountId: "a", amount: 55000, type: "debit" as const, category: "shopping" as const, merchant: "Bad", description: "rev", timestamp: "2026-12-27T21:15:00Z", isRecurring: false, isNewMerchant: true, deviceTag: "new_device" as const, locationCity: "Mumbai", status: "REVERSED" as const, createdAt: "2026-12-27T21:15:00Z" },
+        { id: "real_susp", customerId: "c", accountId: "a", amount: 48000, type: "debit" as const, category: "shopping" as const, merchant: "Unknown X", description: "s", timestamp: "2026-12-28T21:15:00Z", isRecurring: false, isNewMerchant: true, deviceTag: "new_device" as const, locationCity: "Mumbai", createdAt: "2026-12-28T21:15:00Z" },
+      ];
+      const alerts = detectFraudAnomalies(history);
+      expect(alerts.some((a) => a.transactionId === "rev")).toBe(false);
+      const hit = alerts.find((a) => a.transactionId === "real_susp");
+      expect(hit).toBeDefined();
+      expect(hit!.triggeredSignals.some((s) => s.feature === "Location Change")).toBe(true);
+    });
+
+    it("does not mislabel mature high-history customers as New Digital Users", () => {
+      const state = createInitialDemoState();
+      const riya = state.profiles.find((p) => p.id === "cust_riya")!;
+      const riyaAcc = state.accounts.find((a) => a.customerId === "cust_riya")!;
+      const riyaTx = state.transactions.filter((t) => t.customerId === "cust_riya");
+      const features = computeFinancialFeatures({
+        customerId: "cust_riya",
+        currentBalance: riyaAcc.balance,
+        transactions: riyaTx,
+        monthlyEmiFallback: riya.monthlyEmiCommitment,
+      });
+      const segs = segmentCustomer(riya, features);
+      expect(segs.some((s) => s.code === "consistent_saver")).toBe(true);
+      expect(segs.some((s) => s.code === "new_digital_user")).toBe(false);
+    });
   });
 });

@@ -17,6 +17,7 @@ import { getPageCopy } from "@/lib/i18n/page-labels";
 import { formatINR } from "@/lib/utils";
 import { Badge, Button, Card, Modal, PageSkeleton } from "@/components/ui/primitives";
 import { ExplanationPanel } from "@/components/shared/explanation-panel";
+import { WhatIfSimulator } from "@/components/customer/what-if-simulator";
 
 export default function FinancialWellnessPage() {
   const { ready, bundle, activeCustomerId, locale, refreshCustomer, toast } = useVyaktiFin();
@@ -208,6 +209,9 @@ export default function FinancialWellnessPage() {
           Early supportive signal only. Not a medical, psychological, or credit-risk diagnosis.
         </p>
       </Card>
+
+      {/* Interactive What-If Financial Simulator */}
+      <WhatIfSimulator features={features} />
 
       {/* Indicators */}
       <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">

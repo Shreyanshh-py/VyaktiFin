@@ -8,7 +8,7 @@ import type {
 import { clamp, formatINR, formatPct, round2 } from "@/lib/utils";
 import { buildExplanation } from "./explainability-engine";
 
-export const STRESS_MODEL_VERSION = "vyaktifin-stress-v1.3.2";
+export const STRESS_MODEL_VERSION = "vyaktifin-stress-v1.4.0";
 
 export interface StressThresholds {
   expenseGrowthPct: number;
@@ -171,19 +171,23 @@ export function assessFinancialStress(params: {
     100
   );
 
-  // Safeguard: require >= 2 triggered indicators (and score >= 45) for Elevated
+  // Safeguard: require >= 2 triggered indicators (and score >= 50) for Elevated
+  const insufficientData = features.avgMonthlyIncome === 0 && features.recent30DayExpenses === 0;
   let level: StressLevel = "normal";
-  if (triggeredCount >= 3 || (triggeredCount >= 2 && compositeScore >= 52)) {
-    level = "elevated";
-  } else if (triggeredCount >= 2 || compositeScore >= 24) {
-    level = "watch";
+  if (!insufficientData) {
+    if (triggeredCount >= 3 || (triggeredCount >= 2 && compositeScore >= 50)) {
+      level = "elevated";
+    } else if (triggeredCount >= 2 || compositeScore >= 24) {
+      level = "watch";
+    }
   }
 
-  const summary =
-    level === "elevated"
+  const summary = insufficientData
+    ? "Add a sample month of activity or record transactions to unlock personalised wellness tracking."
+    : level === "elevated"
       ? "Several recent indicators suggest your monthly budget and upcoming commitments may need extra attention. Promotional lending offers are paused automatically."
       : level === "watch"
-        ? "One or two patterns—such as variable income or modest spending shifts—are worth keeping an eye on so your cushion stays comfortable."
+        ? "One or two patterns, such as variable income or modest spending shifts, are worth keeping an eye on so your cushion stays comfortable."
         : "Your recent income, expenses, and savings patterns look steady with healthy breathing room.";
 
   const supportiveInterventions =

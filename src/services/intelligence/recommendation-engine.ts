@@ -14,7 +14,7 @@ import { clamp, formatINR, formatPct, round2 } from "@/lib/utils";
 import { canRecommendProducts } from "./consent-and-suppression-engine";
 import { buildExplanation } from "./explainability-engine";
 
-export const RECOMMENDATION_MODEL_VERSION = "vyaktifin-rec-v1.4.0";
+export const RECOMMENDATION_MODEL_VERSION = "vyaktifin-rec-v1.5.0";
 
 export interface RecommendationEngineResult {
   active: RecommendationItem[];
@@ -64,12 +64,12 @@ export function generateRecommendations(params: {
     const segmentOverlap = product.targetSegments.filter((sc) => segmentCodes.has(sc)).length;
     const relevance = clamp(
       Math.round(
-        40 +
-          segmentOverlap * 24 +
+        30 +
+          segmentOverlap * 20 +
           (product.category === "business_toolkit" && profile.employmentType === "small_business"
             ? 24
             : 0) +
-          (product.category === "recurring_deposit" && features.savingsRatePct >= 20 ? 16 : 0) +
+          (product.category === "recurring_deposit" && features.savingsRatePct >= 20 ? 18 : 0) +
           (product.category === "fixed_deposit" && features.incomeVariabilityCv >= 0.28 ? 20 : 0) +
           (product.category === "insurance" &&
           features.categoryBreakdown.some((c) => c.category === "healthcare" && c.percentage >= 8)
@@ -140,11 +140,17 @@ export function generateRecommendations(params: {
       status = "suppressed";
       suppressionReasons.push("NOT_SUITABLE");
       rulesApplied.push("Gate 2: Customer explicitly excluded this product category");
-    } else if (product.isCreditOrLending && stressAlert.level === "elevated") {
+    } else if (
+      product.isCreditOrLending &&
+      (stressAlert.level === "elevated" ||
+        (stressAlert.level === "watch" && features.emiToIncomeRatioPct >= 30))
+    ) {
       reasonCode = "SUPPRESSED_STRESS";
       status = "suppressed";
       suppressionReasons.push("SUPPRESSED_STRESS");
-      rulesApplied.push("Gate 3: Lending/credit product suppressed due to Elevated financial stress");
+      rulesApplied.push(
+        "Gate 3: Lending/credit product suppressed due to Elevated stress or Watch band with high EMI burden"
+      );
     } else if (product.requiresLowStress && stressAlert.level !== "normal") {
       reasonCode = "SUPPRESSED_STRESS";
       status = "suppressed";
@@ -181,9 +187,11 @@ export function generateRecommendations(params: {
               : `Not surfaced because another option fits your goals and preferences better.`;
 
     const whySeeingThis =
-      reasonCode === "RECOMMENDED"
-        ? `Matched your ${segments[0]?.label ?? "financial"} profile with relevance score ${Math.round(weightedScore)}/100 (R:${relevance}, A:${affordability}, G:${goalAlignment}, T:${timing}, P:${preference}).`
-        : `Gate result: ${reasonCode}. See technical breakdown below.`;
+      status === "dismissed"
+        ? `Previously dismissed on your account. You can re-enable suggestions anytime in Preferences.`
+        : reasonCode === "RECOMMENDED"
+          ? `Matched your ${segments[0]?.label ?? "financial"} profile with relevance score ${Math.round(weightedScore)}/100 (R:${relevance}, A:${affordability}, G:${goalAlignment}, T:${timing}, P:${preference}).`
+          : `Gate result: ${reasonCode}. See technical breakdown below.`;
 
     const explanation = buildExplanation({
       engine: "recommendation",

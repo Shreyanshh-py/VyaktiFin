@@ -84,16 +84,23 @@ export function segmentCustomer(
     });
   }
 
-  const memberAgeDays =
-    (Date.now() - new Date(profile.memberSince).getTime()) / (1000 * 60 * 60 * 24);
-  if (memberAgeDays < 420 || segments.length === 0) {
+  const latestMonthIso =
+    features.monthlySeries[features.monthlySeries.length - 1]?.month ?? null;
+  const anchorMs = latestMonthIso
+    ? new Date(`${latestMonthIso}-28T12:00:00Z`).getTime()
+    : Date.now();
+  const memberAgeDays = (anchorMs - new Date(profile.memberSince).getTime()) / (1000 * 60 * 60 * 24);
+  const txnCount = features.totalTransactionCount ?? 99;
+  if (txnCount < 12 || memberAgeDays < 90 || segments.length === 0) {
     segments.push({
       code: "new_digital_user",
       label: "New Digital User",
       description: "Benefits from clear explanations, guided banking journeys, and simple visual cues.",
-      confidence: 78,
+      confidence: txnCount < 5 ? 88 : 78,
       reasons: [
-        `Account relationship started on ${profile.memberSince} — keeping digital guidance clear and approachable.`,
+        txnCount < 12
+          ? `Early transaction history (${txnCount} recorded transactions) — keeping guidance clear and approachable.`
+          : `Account relationship started on ${profile.memberSince}.`,
       ],
     });
   }

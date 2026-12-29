@@ -192,9 +192,13 @@ export default function Customer360DetailPage() {
           </div>
         </div>
         <div className="py-4 pl-4 lg:pl-4">
-          <div className="text-xs text-muted-foreground">EMI / income ratio</div>
-          <div className="mt-1 text-2xl font-semibold tabular-nums text-foreground">{formatPct(features.emiToIncomeRatioPct)}</div>
-          <div className="text-[11px] tabular-nums text-muted-foreground">{formatINR(features.emiCommitments)} / mo</div>
+          <div className="text-xs text-muted-foreground">Health score · EMI ratio</div>
+          <div className="mt-1 text-2xl font-semibold tabular-nums text-foreground">
+            {features.healthScore ?? 0}/100
+          </div>
+          <div className="text-[11px] tabular-nums text-muted-foreground">
+            EMI {formatPct(features.emiToIncomeRatioPct)} ({formatINR(features.emiCommitments)}/mo)
+          </div>
         </div>
       </div>
 
