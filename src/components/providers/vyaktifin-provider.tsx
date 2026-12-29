@@ -20,6 +20,7 @@ interface ToastMessage {
 interface VyaktiFinContextValue {
   ready: boolean;
   loading: boolean;
+  authenticated: boolean;
   activeCustomerId: string;
   activeRole: UserRole;
   locale: SupportedLocale;
@@ -44,7 +45,8 @@ const VyaktiFinContext = createContext<VyaktiFinContextValue | null>(null);
 export function VyaktiFinProvider({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [activeCustomerId, setActiveCustomerId] = useState("cust_riya");
+  const [authenticated, setAuthenticated] = useState(false);
+  const [activeCustomerId, setActiveCustomerId] = useState("");
   const [activeRole, setActiveRole] = useState<UserRole>("customer");
   const [locale, setLocaleState] = useState<SupportedLocale>("en");
   const [darkMode, setDarkMode] = useState(true);
@@ -83,47 +85,58 @@ export function VyaktiFinProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  const loadCustomer = useCallback(async (customerId: string, windowDays = 180) => {
-    const res = await fetch(`/api/customer/${customerId}?windowDays=${windowDays}`, {
+  const loadMe = useCallback(async (windowDays = 180) => {
+    const res = await fetch(`/api/v1/me?windowDays=${windowDays}`, {
       cache: "no-store",
     });
+    if (res.status === 401) {
+      setAuthenticated(false);
+      setBundle(null);
+      setTransactions([]);
+      return false;
+    }
     if (!res.ok) throw new Error("Failed to load customer data");
     const json = (await res.json()) as {
       bundle: CustomerIntelligenceBundle;
       transactions: TransactionRecord[];
     };
+    setAuthenticated(true);
+    setActiveCustomerId(json.bundle.profile.id);
+    setActiveRole("customer");
     setBundle(json.bundle);
     setTransactions(json.transactions);
     setLocaleState(json.bundle.preferences.preferredLocale);
+    return true;
   }, []);
 
   const bootstrap = useCallback(async () => {
     try {
-      const res = await fetch("/api/demo/state", { cache: "no-store" });
-      if (!res.ok) throw new Error("Failed to initialize state");
-      const json = (await res.json()) as {
-        session: { activeCustomerId: string; activeRole: UserRole };
-        customers: CustomerProfile[];
-      };
-      setCustomers(json.customers);
-      setActiveCustomerId(json.session.activeCustomerId);
-      setActiveRole(json.session.activeRole);
-      try {
-        await loadCustomer(json.session.activeCustomerId);
-      } catch {
-        // Fallback gracefully to first customer if stale cookie pointed to a removed profile
-        const fallbackId = json.customers[0]?.id;
-        if (fallbackId && fallbackId !== json.session.activeCustomerId) {
-          setActiveCustomerId(fallbackId);
-          await loadCustomer(fallbackId).catch(() => {});
+      // Load public synthetic persona catalog (zero PII) for demo/auth pickers
+      const stateRes = await fetch("/api/demo/state", { cache: "no-store" });
+      if (stateRes.ok) {
+        const json = (await stateRes.json()) as {
+          customers: CustomerProfile[];
+        };
+        setCustomers(json.customers);
+      }
+
+      // Check real authenticated customer session cookie (`vf_customer_session`)
+      const sessRes = await fetch("/api/auth/session?scope=customer", { cache: "no-store" });
+      if (sessRes.ok) {
+        const sess = (await sessRes.json()) as { authenticated: boolean; customerId?: string | null };
+        if (sess.authenticated && sess.customerId) {
+          setActiveCustomerId(sess.customerId);
+          await loadMe(180);
+        } else {
+          setAuthenticated(false);
         }
       }
     } catch {
-      // Quietly handle initial boot error without toast spam on auth pages
+      // Keep unauthenticated state silently on initial load
     } finally {
       setReady(true);
     }
-  }, [loadCustomer]);
+  }, [loadMe]);
 
   useEffect(() => {
     void bootstrap();
@@ -133,12 +146,12 @@ export function VyaktiFinProvider({ children }: { children: React.ReactNode }) {
     async (windowDays = 180) => {
       setLoading(true);
       try {
-        await loadCustomer(activeCustomerId, windowDays);
+        await loadMe(windowDays);
       } finally {
         setLoading(false);
       }
     },
-    [activeCustomerId, loadCustomer]
+    [loadMe]
   );
 
   const switchScenario = useCallback(
@@ -162,8 +175,8 @@ export function VyaktiFinProvider({ children }: { children: React.ReactNode }) {
         };
         setActiveCustomerId(json.activeCustomerId);
         setActiveRole(json.activeRole);
-        await loadCustomer(json.activeCustomerId);
-        toast(`Loaded ${json.profile.fullName} — ${json.profile.scenarioTitle}`, "info");
+        await loadMe(180);
+        toast(`Loaded ${json.profile.fullName}`, "info");
         return json.profile;
       } catch {
         toast("Unable to switch scenario.", "error");
@@ -172,19 +185,20 @@ export function VyaktiFinProvider({ children }: { children: React.ReactNode }) {
         setLoading(false);
       }
     },
-    [loadCustomer, toast]
+    [loadMe, toast]
   );
 
   const setLocale = useCallback(
     async (loc: SupportedLocale) => {
       setLocaleState(loc);
+      if (!activeCustomerId) return;
       try {
         await fetch(`/api/customer/${activeCustomerId}/preferences`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ preferredLocale: loc }),
         });
-        await loadCustomer(activeCustomerId);
+        await loadMe(180);
         const labels: Record<SupportedLocale, string> = {
           en: "Language switched to English",
           hi: "भाषा हिन्दी में बदली गई",
@@ -195,16 +209,19 @@ export function VyaktiFinProvider({ children }: { children: React.ReactNode }) {
         toast("Could not save language preference.", "error");
       }
     },
-    [activeCustomerId, loadCustomer, toast]
+    [activeCustomerId, loadMe, toast]
   );
 
   const resetDemo = useCallback(async () => {
     setLoading(true);
     try {
       const res = await fetch("/api/demo/reset", { method: "POST" });
-      if (!res.ok) throw new Error("Reset failed");
+      if (!res.ok) {
+        toast("Reset requires Bank Super Admin session.", "warning");
+        return;
+      }
       await bootstrap();
-      toast("Demo environment reset to original seeded data.", "success");
+      toast("Environment restored to seeded data.", "success");
     } catch {
       toast("Failed to reset demo data.", "error");
     } finally {
@@ -217,6 +234,7 @@ export function VyaktiFinProvider({ children }: { children: React.ReactNode }) {
       value={{
         ready,
         loading,
+        authenticated,
         activeCustomerId,
         activeRole,
         locale,
@@ -233,7 +251,6 @@ export function VyaktiFinProvider({ children }: { children: React.ReactNode }) {
       }}
     >
       {children}
-      {/* Toast Notifications */}
       <div
         className="fixed bottom-20 right-4 z-50 flex flex-col gap-2 md:bottom-5"
         aria-live="polite"
@@ -241,7 +258,7 @@ export function VyaktiFinProvider({ children }: { children: React.ReactNode }) {
         {toasts.map((t) => (
           <div
             key={t.id}
-            className="flex max-w-sm items-center gap-2.5 rounded-lg border bg-card px-3.5 py-2.5 text-sm shadow-lg"
+            className="flex max-w-sm items-center gap-2.5 rounded-md border border-border bg-card px-3.5 py-2.5 text-xs shadow-lg"
           >
             {t.kind === "success" && <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />}
             {t.kind === "warning" && <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />}

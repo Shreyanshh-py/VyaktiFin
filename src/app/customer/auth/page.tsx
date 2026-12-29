@@ -2,7 +2,6 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { ArrowRight, UserPlus, LogIn, Volume2 } from "lucide-react";
 import { useVyaktiFin } from "@/components/providers/vyaktifin-provider";
@@ -10,8 +9,7 @@ import { useVoiceSpeech } from "@/lib/hooks/use-voice-speech";
 import { Button, Card, LogoMark } from "@/components/ui/primitives";
 
 export default function CustomerAuthPage() {
-  const router = useRouter();
-  const { customers, refreshCustomer, toast } = useVyaktiFin();
+  const { customers, toast } = useVyaktiFin();
   const { speak } = useVoiceSpeech("en");
   const [mode, setMode] = useState<"choice" | "signin">("choice");
   const [email, setEmail] = useState("");
@@ -34,9 +32,8 @@ export default function CustomerAuthPage() {
         setError(data.error ?? "Sign-in failed.");
         return;
       }
-      await refreshCustomer();
       toast("Signed in to your customer account.");
-      router.push("/customer");
+      window.location.assign("/customer");
     } catch {
       setError("Network error. Please try again.");
     } finally {

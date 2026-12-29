@@ -49,6 +49,20 @@ export function CustomerShell({ children }: { children: React.ReactNode }) {
   const [scenarioOpen, setScenarioOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [dbNotifs, setDbNotifs] = useState<{ id: string; title: string; body: string; severity: string; href: string | null; readAt: string | null }[]>([]);
+
+  React.useEffect(() => {
+    if (!notifOpen) return;
+    fetch("/api/v1/me/notifications", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : { notifications: [] }))
+      .then((d: { notifications: typeof dbNotifs }) => setDbNotifs(d.notifications ?? []))
+      .catch(() => {});
+  }, [notifOpen]);
+
+  async function markAllNotifsRead() {
+    await fetch("/api/v1/me/notifications", { method: "PATCH" }).catch(() => {});
+    setDbNotifs((prev) => prev.map((n) => ({ ...n, readAt: new Date().toISOString() })));
+  }
 
   // Auth & Guided Account Opening render full-page without dashboard sidebar
   if (pathname === "/customer/auth" || pathname === "/customer/open-account") {
@@ -430,7 +444,28 @@ export function CustomerShell({ children }: { children: React.ReactNode }) {
               </p>
             </Link>
           )}
-          {pendingFraud === 0 && !stressElevated && (
+          {dbNotifs.length > 0 && (
+            <div className="space-y-2 border-t border-border pt-3">
+              <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                <span className="font-medium text-foreground">Account notifications</span>
+                <button type="button" onClick={() => void markAllNotifsRead()} className="text-primary hover:underline">
+                  Mark all read
+                </button>
+              </div>
+              {dbNotifs.slice(0, 5).map((n) => (
+                <Link
+                  key={n.id}
+                  href={n.href || "/customer"}
+                  onClick={() => setNotifOpen(false)}
+                  className="block rounded-md border border-border p-2.5 transition-colors hover:bg-muted/50"
+                >
+                  <div className="text-xs font-semibold text-foreground">{n.title}</div>
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">{n.body}</p>
+                </Link>
+              ))}
+            </div>
+          )}
+          {pendingFraud === 0 && !stressElevated && dbNotifs.length === 0 && (
             <p className="py-4 text-center text-xs text-muted-foreground">
               No active alerts on this account.
             </p>

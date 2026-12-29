@@ -15,11 +15,12 @@ import {
   LineChart,
   Line,
 } from "recharts";
-import { Target, Repeat, Activity } from "lucide-react";
+import { Target, Repeat, Activity, Download } from "lucide-react";
 import { useVyaktiFin } from "@/components/providers/vyaktifin-provider";
 import { getLocalizedCategoryLabel, getPageCopy } from "@/lib/i18n/page-labels";
 import { formatDateShort, formatINR, formatPct } from "@/lib/utils";
-import { Badge, Card, MetricCard, PageSkeleton } from "@/components/ui/primitives";
+import { Badge, Button, Card, MetricCard, PageSkeleton } from "@/components/ui/primitives";
+import { ActivityStudioButton } from "@/components/customer/activity-studio";
 import type { CustomerIntelligenceBundle, TransactionRecord } from "@/types/domain";
 
 const COLORS = ["#2A9D6F", "#475569", "#64748B", "#C27803", "#1E6F5C", "#94A3B8", "#334155"];
@@ -41,20 +42,36 @@ export default function FinancialLifePage() {
   const [bundle, setBundle] = useState<CustomerIntelligenceBundle | null>(null);
   const [transactions, setTransactions] = useState<TransactionRecord[]>([]);
 
-  useEffect(() => {
-    let active = true;
-    fetch(`/api/customer/${activeCustomerId}?windowDays=${windowDays}`, { cache: "no-store" })
-      .then((r) => r.json())
-      .then((d: { bundle: CustomerIntelligenceBundle; transactions: TransactionRecord[] }) => {
-        if (!active) return;
+  const loadWindow = React.useCallback((days: number) => {
+    fetch(`/api/v1/me?windowDays=${days}`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { bundle: CustomerIntelligenceBundle; transactions: TransactionRecord[] } | null) => {
+        if (!d) return;
         setBundle(d.bundle);
         setTransactions(d.transactions);
       })
       .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [activeCustomerId, windowDays]);
+  }, []);
+
+  useEffect(() => {
+    loadWindow(windowDays);
+  }, [activeCustomerId, windowDays, loadWindow]);
+
+  function exportStatementCsv() {
+    const header = "date,merchant,category,type,amount_inr,description";
+    const rows = transactions.map((t) =>
+      [t.timestamp.slice(0, 10), t.merchant, t.category, t.type, t.amount, t.description]
+        .map((v) => `"${String(v).replace(/"/g, '""')}"`)
+        .join(",")
+    );
+    const blob = new Blob([[header, ...rows].join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "vyaktifin-statement.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 
   const filteredTxns = useMemo(() => {
     if (selectedCategory === "all") return transactions;
@@ -77,21 +94,28 @@ export default function FinancialLifePage() {
           <p className="text-xs text-muted-foreground">{copy.subtitle}</p>
         </div>
 
-        <div className="flex items-center gap-1 rounded-lg border border-border bg-card p-1">
-          {WINDOWS.map((w) => (
-            <button
-              key={w.days}
-              type="button"
-              onClick={() => setWindowDays(w.days)}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                windowDays === w.days
-                  ? "bg-primary text-primary-foreground"
-                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
-              }`}
-            >
-              {w.label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <ActivityStudioButton label="Log activity" size="sm" onComplete={() => loadWindow(windowDays)} />
+          <Button variant="outline" size="sm" onClick={exportStatementCsv} disabled={transactions.length === 0}>
+            <Download className="h-3.5 w-3.5" />
+            Export CSV
+          </Button>
+          <div className="flex items-center gap-1 rounded-md border border-border bg-card p-1">
+            {WINDOWS.map((w) => (
+              <button
+                key={w.days}
+                type="button"
+                onClick={() => setWindowDays(w.days)}
+                className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${
+                  windowDays === w.days
+                    ? "bg-foreground text-background"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                }`}
+              >
+                {w.label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -170,7 +194,7 @@ export default function FinancialLifePage() {
               type="button"
               onClick={() => setSelectedCategory("all")}
               className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
-                selectedCategory === "all" ? "border-primary bg-secondary text-brand-teal" : "border-border text-muted-foreground"
+                selectedCategory === "all" ? "border-foreground bg-foreground text-background" : "border-border text-muted-foreground hover:text-foreground"
               }`}
             >
               All
@@ -181,7 +205,7 @@ export default function FinancialLifePage() {
                 type="button"
                 onClick={() => setSelectedCategory(c.category)}
                 className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
-                  selectedCategory === c.category ? "border-primary bg-secondary text-brand-teal" : "border-border text-muted-foreground"
+                  selectedCategory === c.category ? "border-foreground bg-foreground text-background" : "border-border text-muted-foreground hover:text-foreground"
                 }`}
               >
                 {formatCategoryLabel(c.category)} ({c.percentage}%)

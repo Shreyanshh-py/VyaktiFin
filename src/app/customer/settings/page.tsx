@@ -64,7 +64,7 @@ export default function CustomerSettingsPage() {
       {/* Fictional Profile Card */}
       <Card className="p-5">
         <div className="flex flex-wrap items-center gap-4">
-          <div className="flex h-14 w-14 items-center justify-center rounded-full bg-brand-teal text-lg font-semibold text-white">
+          <div className="flex h-14 w-14 items-center justify-center rounded-md border border-border bg-muted text-lg font-semibold text-foreground">
             {profile.avatarInitials}
           </div>
           <div>

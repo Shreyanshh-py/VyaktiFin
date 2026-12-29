@@ -29,6 +29,7 @@ import {
   PageSkeleton,
 } from "@/components/ui/primitives";
 import { ExplanationPanel } from "@/components/shared/explanation-panel";
+import { ActivityStudioButton } from "@/components/customer/activity-studio";
 import type { RecommendationItem } from "@/types/domain";
 
 export default function CustomerDashboardPage() {
@@ -63,13 +64,31 @@ export default function CustomerDashboardPage() {
             ))}
           </div>
         </div>
-        <Link href="/customer/assistant">
-          <Button size="sm">
-            <MessageSquareText className="h-3.5 w-3.5" />
-            Ask {t.nav.assistant}
-          </Button>
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <ActivityStudioButton label="Log activity" variant="outline" size="sm" />
+          <Link href="/customer/assistant">
+            <Button size="sm">
+              <MessageSquareText className="h-3.5 w-3.5" />
+              Ask {t.nav.assistant}
+            </Button>
+          </Link>
+        </div>
       </div>
+
+      {/* Onboarding Empty Activity Helper for newly registered accounts */}
+      {transactions.length <= 2 && (
+        <div className="flex flex-col justify-between gap-4 rounded-lg border border-border bg-card p-5 sm:flex-row sm:items-center">
+          <div>
+            <h2 className="text-sm font-semibold text-foreground">
+              Your account is ready — add activity to see live insights
+            </h2>
+            <p className="mt-1 max-w-[60ch] text-xs leading-relaxed text-muted-foreground">
+              Record a custom expense or load one realistic sample month (salary, rent, groceries, utilities, commute, and savings) to populate charts, wellness trends, and recommendations.
+            </p>
+          </div>
+          <ActivityStudioButton label="Add sample activity" variant="primary" size="sm" />
+        </div>
+      )}
 
       {/* Urgent Alert */}
       {pendingFraud.length > 0 && (

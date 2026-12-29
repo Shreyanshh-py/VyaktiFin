@@ -160,7 +160,7 @@ export default function EasyBankingPage() {
                 key={label}
                 className={`rounded-lg border px-2.5 py-2 text-center text-[11px] font-medium ${
                   active
-                    ? "border-primary bg-secondary text-brand-teal dark:bg-primary/20 dark:text-emerald-200"
+                    ? "border-primary bg-primary/10 text-primary"
                     : done
                       ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-300"
                       : "border-border text-muted-foreground"
@@ -200,7 +200,7 @@ export default function EasyBankingPage() {
                       type="button"
                       onClick={() => setGoalChoice(g)}
                       className={`rounded-lg border px-3 py-1.5 text-xs font-medium ${
-                        goalChoice === g ? "border-primary bg-secondary text-brand-teal" : "border-border bg-card"
+                        goalChoice === g ? "border-primary bg-primary/10 text-primary" : "border-border bg-card"
                       }`}
                     >
                       {g}
@@ -231,7 +231,7 @@ export default function EasyBankingPage() {
                       type="button"
                       onClick={() => setKycMethod(m)}
                       className={`rounded-lg border px-3 py-2 text-xs font-medium ${
-                        kycMethod === m ? "border-primary bg-secondary text-brand-teal" : "border-border bg-card"
+                        kycMethod === m ? "border-primary bg-primary/10 text-primary" : "border-border bg-card"
                       }`}
                     >
                       {m}

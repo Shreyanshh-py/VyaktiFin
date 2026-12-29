@@ -145,10 +145,10 @@ export default function SmartRecommendationsPage() {
                         </h2>
                       </div>
                       <div className="rounded-lg bg-secondary/70 px-3 py-1.5 text-center dark:bg-primary/20">
-                        <div className="text-[10px] font-medium text-brand-teal dark:text-emerald-200">
+                        <div className="text-[10px] font-medium text-primary">
                           Relevance
                         </div>
-                        <div className="text-lg font-semibold tabular-nums text-brand-teal dark:text-emerald-200">
+                        <div className="text-lg font-semibold tabular-nums text-primary">
                           {rec.relevanceScore}
                         </div>
                       </div>
