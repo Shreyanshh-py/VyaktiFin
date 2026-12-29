@@ -1,0 +1,129 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  /* Light mode: crisp off-white canvas tinted subtly toward emerald-slate (no pure #fff / #000) */
+  :root {
+    --surface-canvas: oklch(0.975 0.004 165);
+    --surface-panel: oklch(0.992 0.002 165);
+    --surface-subtle: oklch(0.945 0.006 165);
+    --ink-primary: oklch(0.18 0.012 180);
+    --ink-secondary: oklch(0.45 0.012 180);
+    --line-hairline: oklch(0.88 0.008 175);
+    --accent-brand: oklch(0.50 0.12 162);
+    --accent-ink: oklch(0.985 0.003 165);
+
+    /* Shadcn / Tailwind HSL bridges */
+    --background: 150 12% 97%;
+    --foreground: 185 18% 12%;
+    --card: 150 14% 99%;
+    --card-foreground: 185 18% 12%;
+    --primary: 162 62% 28%;
+    --primary-foreground: 150 14% 98%;
+    --secondary: 155 14% 92%;
+    --secondary-foreground: 185 18% 14%;
+    --muted: 155 12% 93%;
+    --muted-foreground: 182 8% 39%;
+    --accent: 162 62% 28%;
+    --accent-foreground: 150 14% 98%;
+    --destructive: 4 68% 42%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 168 10% 85%;
+    --input: 168 10% 83%;
+    --ring: 162 62% 28%;
+    --radius: 0.625rem;
+  }
+
+  /* Dark mode: CRED-inspired tinted obsidian charcoal (no pure #000 / #fff) */
+  .dark {
+    --surface-canvas: oklch(0.145 0.006 185);
+    --surface-panel: oklch(0.175 0.007 185);
+    --surface-subtle: oklch(0.215 0.008 185);
+    --ink-primary: oklch(0.945 0.004 165);
+    --ink-secondary: oklch(0.68 0.01 175);
+    --line-hairline: oklch(0.27 0.008 185);
+    --accent-brand: oklch(0.72 0.14 160);
+    --accent-ink: oklch(0.145 0.006 185);
+
+    --background: 195 10% 6.5%;
+    --foreground: 150 8% 93%;
+    --card: 195 9% 9.5%;
+    --card-foreground: 150 8% 93%;
+    --primary: 160 54% 52%;
+    --primary-foreground: 195 12% 7%;
+    --secondary: 195 8% 14%;
+    --secondary-foreground: 150 8% 93%;
+    --muted: 195 8% 13%;
+    --muted-foreground: 180 6% 62%;
+    --accent: 160 54% 52%;
+    --accent-foreground: 195 12% 7%;
+    --destructive: 4 70% 60%;
+    --destructive-foreground: 195 12% 7%;
+    --border: 195 8% 19%;
+    --input: 195 8% 21%;
+    --ring: 160 54% 52%;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--surface-canvas);
+    color: var(--ink-primary);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .font-display {
+    font-family: var(--font-fraunces), Georgia, "Times New Roman", serif;
+    font-optical-sizing: auto;
+  }
+}
+
+/* Emil Kowalski easing tokens */
+@layer utilities {
+  .ease-ui {
+    transition-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .ease-layout {
+    transition-timing-function: cubic-bezier(0.77, 0, 0.175, 1);
+  }
+  .label-track {
+    @apply text-[11px] font-medium uppercase tracking-[0.14em];
+  }
+}
+
+/* Strict reduced-motion support */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--line-hairline);
+  border-radius: 9999px;
+}

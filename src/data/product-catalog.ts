@@ -1,0 +1,208 @@
+import type { ProductCatalogItem } from "@/types/domain";
+
+/**
+ * Fictional, illustrative product catalog for VyaktiFin demo.
+ * Does NOT claim affiliation with any real bank or quote binding interest rates.
+ */
+export const PRODUCT_CATALOG: ProductCatalogItem[] = [
+  {
+    id: "prod_flexi_rd",
+    name: "StepUp Recurring Deposit (Illustrative)",
+    category: "recurring_deposit",
+    shortDescription:
+      "A monthly automated savings plan designed to build a disciplined buffer alongside your regular income.",
+    illustrativeTerms: "Illustrative tenure: 12–60 months · Flexible monthly contribution starting ₹1,000 (rates vary by regulated bank)",
+    disclaimer: "Illustrative demo product only. Not an offer of any regulated bank.",
+    isCreditOrLending: false,
+    minMonthlySavings: 4000,
+    minMonthlyIncome: 20000,
+    maxEmiToIncomeRatio: 45,
+    targetSegments: ["consistent_saver", "goal_oriented_planner", "new_digital_user"],
+    requiresLowStress: false,
+    minBalanceBufferMonths: 1.0,
+    suitabilityNotes: [
+      "Best suited when monthly savings remain positive after essential expenses and EMIs.",
+      "Pause or adjust reminders if household obligations rise unexpectedly.",
+    ],
+    benefitHighlights: [
+      "Turns spare monthly surplus into a structured goal corpus",
+      "Zero lock-in surprises with clear illustrative maturity previews",
+      "Supports automated reminders in English, Hindi, and Gujarati",
+    ],
+  },
+  {
+    id: "prod_emergency_fd",
+    name: "Suraksha Reserve Fixed Deposit (Illustrative)",
+    category: "fixed_deposit",
+    shortDescription:
+      "A liquid-minded reserve option for parking emergency savings separately from everyday spending.",
+    illustrativeTerms: "Illustrative minimum: ₹10,000 · Short to medium tenure options (actual terms depend on partner bank)",
+    disclaimer: "Illustrative demo product only. No guaranteed return is promised.",
+    isCreditOrLending: false,
+    minMonthlySavings: 5000,
+    minMonthlyIncome: 25000,
+    maxEmiToIncomeRatio: 40,
+    targetSegments: ["consistent_saver", "goal_oriented_planner", "irregular_income_earner"],
+    requiresLowStress: false,
+    minBalanceBufferMonths: 1.5,
+    suitabilityNotes: [
+      "Ideal for separating emergency funds or smoothing irregular income months.",
+      "Review premature withdrawal rules before committing surplus cash.",
+    ],
+    benefitHighlights: [
+      "Helps create a buffer for variable-income or family emergencies",
+      "Keeps reserve capital visually distinct from daily UPI balances",
+      "Clear illustrative comparison without hidden lock-in jargon",
+    ],
+  },
+  {
+    id: "prod_mf_edu",
+    name: "Mutual Fund Learning & SIP Explorer (Illustrative)",
+    category: "mutual_fund_education",
+    shortDescription:
+      "A guided educational module to understand diversified long-term investing concepts before making any decision.",
+    illustrativeTerms: "Educational discovery module · No product purchase or investment execution inside demo",
+    disclaimer: "Education only. Mutual fund investments are subject to market risks; consult a SEBI-registered adviser.",
+    isCreditOrLending: false,
+    minMonthlySavings: 8000,
+    minMonthlyIncome: 40000,
+    maxEmiToIncomeRatio: 35,
+    targetSegments: ["consistent_saver", "goal_oriented_planner"],
+    requiresLowStress: true,
+    minBalanceBufferMonths: 2.0,
+    suitabilityNotes: [
+      "Recommended only when emergency buffer and recurring obligations are comfortably managed.",
+      "No guaranteed returns; purely educational discovery.",
+    ],
+    benefitHighlights: [
+      "Plain-language lessons on risk, diversification, and compounding",
+      "Available in English, Hindi, and Gujarati",
+      "Zero sales pressure or execution inside the app",
+    ],
+  },
+  {
+    id: "prod_biz_sweep",
+    name: "Vyapar Cashflow Companion Account (Illustrative)",
+    category: "business_toolkit",
+    shortDescription:
+      "Separate business receipts from household spending with automated weekly cash-flow summaries.",
+    illustrativeTerms: "Illustrative toolkit · Designed for small merchants and self-employed earners",
+    disclaimer: "Illustrative demo capability. Not a live current account product.",
+    isCreditOrLending: false,
+    minMonthlySavings: 3000,
+    minMonthlyIncome: 25000,
+    maxEmiToIncomeRatio: 50,
+    targetSegments: ["irregular_income_earner", "goal_oriented_planner", "consistent_saver"],
+    requiresLowStress: false,
+    minBalanceBufferMonths: 0.8,
+    suitabilityNotes: [
+      "Useful when business receipts and personal groceries/household bills mix in one account.",
+      "Supports regional language cash-flow alerts.",
+    ],
+    benefitHighlights: [
+      "Tracks supplier inflows and recurring business expenses separately",
+      "Highlights quieter revenue weeks early",
+      "Full Gujarati, Hindi, and English summary labels",
+    ],
+  },
+  {
+    id: "prod_term_shield",
+    name: "Parivar Protection Education Guide (Illustrative)",
+    category: "insurance",
+    shortDescription:
+      "A neutral checklist explaining essential health and family protection cover basics without sales push.",
+    illustrativeTerms: "Illustrative awareness checklist · Verify policy terms with IRDAI-licensed insurers",
+    disclaimer: "Educational demo only. Not insurance solicitation or underwriting.",
+    isCreditOrLending: false,
+    minMonthlySavings: 3000,
+    minMonthlyIncome: 25000,
+    maxEmiToIncomeRatio: 45,
+    targetSegments: ["goal_oriented_planner", "consistent_saver", "growing_spender"],
+    requiresLowStress: false,
+    minBalanceBufferMonths: 1.0,
+    suitabilityNotes: [
+      "Relevant when healthcare spending rises or family dependents rely on monthly income.",
+      "Compare waiting periods, deductibles, and exclusions carefully.",
+    ],
+    benefitHighlights: [
+      "Explains term vs health cover in simple vernacular terms",
+      "No aggressive pop-ups or manufactured urgency",
+      "Tailored to household expense composition",
+    ],
+  },
+  {
+    id: "prod_smart_card",
+    name: "Everyday Discipline Credit Card (Illustrative)",
+    category: "credit_card",
+    shortDescription:
+      "A low-limit illustrative credit card concept with spending alerts and full-bill reminders.",
+    illustrativeTerms: "Illustrative demo line only · Always pay full statement balance to avoid revolving charges",
+    disclaimer: "Illustrative lending product. Not a credit approval or binding offer.",
+    isCreditOrLending: true,
+    minMonthlySavings: 10000,
+    minMonthlyIncome: 45000,
+    maxEmiToIncomeRatio: 25,
+    targetSegments: ["consistent_saver"],
+    requiresLowStress: true,
+    minBalanceBufferMonths: 2.0,
+    suitabilityNotes: [
+      "Strictly suppressed when financial stress indicators are elevated.",
+      "Only surfaced to customers with strong savings headroom and low EMI burden.",
+    ],
+    benefitHighlights: [
+      "Built-in spend cap nudges tied to actual monthly budget",
+      "Clear repayment reminders ahead of due dates",
+      "Full suppression during tight cash-flow months",
+    ],
+  },
+  {
+    id: "prod_personal_loan",
+    name: "Planned Goal Personal Loan (Illustrative)",
+    category: "personal_loan",
+    shortDescription:
+      "Illustrative term-credit guide for planned essential milestones when repayment capacity is comfortably verified.",
+    illustrativeTerms: "Illustrative guide only · Actual eligibility requires formal regulated lender underwriting",
+    disclaimer: "Illustrative lending concept. Never an approved loan or guaranteed sanction.",
+    isCreditOrLending: true,
+    minMonthlySavings: 12000,
+    minMonthlyIncome: 50000,
+    maxEmiToIncomeRatio: 20,
+    targetSegments: ["goal_oriented_planner"],
+    requiresLowStress: true,
+    minBalanceBufferMonths: 2.5,
+    suitabilityNotes: [
+      "Automatically suppressed for customers experiencing elevated expenses, declining savings, or high EMIs.",
+      "Never recommended to cover routine household shortfalls.",
+    ],
+    benefitHighlights: [
+      "Shows transparent EMI-to-income affordability checks before enquiry",
+      "Encourages lower-cost savings alternatives whenever feasible",
+      "Human review required before any lender interaction",
+    ],
+  },
+  {
+    id: "prod_goal_savings",
+    name: "Bachat Pocket Savings Booster (Illustrative)",
+    category: "savings_account",
+    shortDescription:
+      "Dedicated goal pockets that help first-time digital users organise rent, festival, and emergency money separately.",
+    illustrativeTerms: "Illustrative feature · Zero minimum balance concept for demo",
+    disclaimer: "Illustrative demo feature only.",
+    isCreditOrLending: false,
+    minMonthlySavings: 1500,
+    minMonthlyIncome: 15000,
+    maxEmiToIncomeRatio: 50,
+    targetSegments: ["new_digital_user", "irregular_income_earner", "growing_spender", "consistent_saver"],
+    requiresLowStress: false,
+    minBalanceBufferMonths: 0.5,
+    suitabilityNotes: [
+      "Gentle starting habit for building visibility before committing to longer-tenure deposits.",
+      "Ideal when income fluctuates month to month.",
+    ],
+    benefitHighlights: [
+      "Separates bill money from flexible spending",
+      "Works seamlessly with small or irregular deposits",
+      "Simple visual progress bars without clutter",
+    ],
+  },
+];
