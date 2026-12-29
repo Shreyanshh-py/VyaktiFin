@@ -106,7 +106,7 @@ export default function LandingPage() {
             <a href="#scenarios" className="transition-colors duration-150 ease-ui hover:text-foreground">
               Scenarios
             </a>
-            <Link href="/bank" className="transition-colors duration-150 ease-ui hover:text-foreground">
+            <Link href="/bank/login" className="transition-colors duration-150 ease-ui hover:text-foreground">
               Bank Portal
             </Link>
           </nav>
@@ -180,14 +180,14 @@ export default function LandingPage() {
 
               <div className="mt-9 flex flex-wrap items-center gap-3">
                 <Link
-                  href="/customer"
+                  href="/customer/auth"
                   className="inline-flex h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md bg-foreground px-6 text-sm font-semibold text-background transition-[opacity,transform] duration-150 ease-ui hover:opacity-90 active:scale-[0.98]"
                 >
                   Explore customer app
                   <ArrowUpRight className="h-4 w-4" />
                 </Link>
                 <Link
-                  href="/bank"
+                  href="/bank/login"
                   className="inline-flex h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-md border border-border px-6 text-sm font-medium text-foreground transition-[background-color,transform] duration-150 ease-ui hover:bg-muted active:scale-[0.98]"
                 >
                   Bank intelligence portal

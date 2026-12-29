@@ -1,21 +1,30 @@
 import { NextResponse } from "next/server";
 import { getActiveRepository } from "@/repositories";
 import { scenarioSwitchSchema } from "@/lib/validation/schemas";
-import { attachSessionCookie } from "@/lib/security/session";
+import { attachSessionCookie, getSessionFromRequest } from "@/lib/security/session";
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
     const repo = getActiveRepository();
     const [session, customers] = await Promise.all([
       repo.getActiveSession(),
       repo.listCustomers(),
     ]);
-    const res = NextResponse.json({ session, customers });
-    attachSessionCookie(res, {
-      role: session.activeRole,
-      customerId: session.activeCustomerId,
-      issuedAt: Date.now(),
+    const existing = getSessionFromRequest(req);
+    const res = NextResponse.json({
+      session: existing
+        ? { activeCustomerId: existing.role === "customer" ? existing.customerId : session.activeCustomerId, activeRole: existing.role }
+        : session,
+      customers,
     });
+    // Preserve signed bank_admin or customer session cookie instead of overwriting it
+    if (!existing) {
+      attachSessionCookie(res, {
+        role: session.activeRole,
+        customerId: session.activeCustomerId,
+        issuedAt: Date.now(),
+      });
+    }
     return res;
   } catch {
     return NextResponse.json({ error: "Failed to load demo state" }, { status: 500 });

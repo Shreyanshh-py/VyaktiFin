@@ -100,12 +100,9 @@ export default function DemoAccessPage() {
               <Button
                 className="mt-6 w-full"
                 size="lg"
-                onClick={async () => {
-                  await switchScenario({ role: "bank_admin" });
-                  router.push("/bank");
-                }}
+                onClick={() => router.push("/bank/login")}
               >
-                Open bank portal
+                Bank employee login
                 <ArrowUpRight className="h-4 w-4" />
               </Button>
             </div>

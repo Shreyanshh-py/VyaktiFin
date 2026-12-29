@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { motion } from "framer-motion";
 import {
   LayoutGrid,
   Users,
@@ -13,7 +14,7 @@ import {
   Scale,
   ScrollText,
   Settings,
-  UserCircle,
+  LogOut,
   PanelLeftClose,
   PanelLeftOpen,
   Sun,
@@ -21,7 +22,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { useVyaktiFin } from "@/components/providers/vyaktifin-provider";
-import { LogoMark } from "@/components/ui/primitives";
+import { LogoMark, PageSkeleton } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 
 const BANK_NAV = [
@@ -38,8 +39,54 @@ const BANK_NAV = [
 
 export function BankShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const { darkMode, toggleDarkMode, resetDemo, loading } = useVyaktiFin();
   const [collapsed, setCollapsed] = useState(false);
+  const [authState, setAuthState] = useState<"checking" | "ok" | "denied">("checking");
+
+  const isLoginPage = pathname === "/bank/login";
+
+  useEffect(() => {
+    if (isLoginPage) return;
+    let active = true;
+    fetch("/api/auth/session", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d: { authenticated: boolean; role: string | null }) => {
+        if (!active) return;
+        if (d.authenticated && d.role === "bank_admin") {
+          setAuthState("ok");
+        } else {
+          setAuthState("denied");
+          router.replace("/bank/login");
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setAuthState("denied");
+          router.replace("/bank/login");
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [isLoginPage, router]);
+
+  if (isLoginPage) {
+    return <>{children}</>;
+  }
+
+  if (authState !== "ok") {
+    return (
+      <div className="min-h-[100dvh] bg-background p-8">
+        <PageSkeleton />
+      </div>
+    );
+  }
+
+  async function handleSignOut() {
+    await fetch("/api/auth/logout", { method: "POST" });
+    router.replace("/bank/login");
+  }
 
   return (
     <div className="flex min-h-[100dvh] bg-background">
@@ -51,11 +98,11 @@ export function BankShell({ children }: { children: React.ReactNode }) {
       >
         <div className="flex h-14 items-center border-b border-border px-4">
           {!collapsed ? (
-            <Link href="/">
+            <Link href="/bank">
               <LogoMark />
             </Link>
           ) : (
-            <Link href="/" className="mx-auto font-display text-sm font-semibold text-foreground">
+            <Link href="/bank" className="mx-auto font-display text-sm font-semibold text-foreground">
               V
             </Link>
           )}
@@ -86,13 +133,14 @@ export function BankShell({ children }: { children: React.ReactNode }) {
         </nav>
 
         <div className="space-y-1.5 border-t border-border p-2.5">
-          <Link
-            href="/customer"
-            className="flex items-center justify-center gap-2 rounded-md border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors duration-150 ease-ui hover:bg-muted"
+          <button
+            type="button"
+            onClick={() => void handleSignOut()}
+            className="flex w-full items-center justify-center gap-2 rounded-md border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors duration-150 ease-ui hover:bg-muted"
           >
-            <UserCircle className="h-3.5 w-3.5 shrink-0" />
-            {!collapsed && <span>Customer app</span>}
-          </Link>
+            <LogOut className="h-3.5 w-3.5 shrink-0" />
+            {!collapsed && <span>Sign out</span>}
+          </button>
           <button
             type="button"
             onClick={() => setCollapsed((p) => !p)}
@@ -108,19 +156,8 @@ export function BankShell({ children }: { children: React.ReactNode }) {
         <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border bg-background/95 px-4 backdrop-blur-sm lg:px-6">
           <div className="flex items-center gap-3 overflow-x-auto">
             <span className="whitespace-nowrap text-xs font-medium text-muted-foreground">
-              Bank Intelligence Portal (demo role)
+              Employee Operations Console (EMP-VF-001)
             </span>
-            <div className="flex items-center gap-1 lg:hidden">
-              {BANK_NAV.slice(0, 5).map((item) => (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className="whitespace-nowrap rounded px-2 py-1 text-[11px] text-muted-foreground hover:bg-muted"
-                >
-                  {item.label.split(" ")[0]}
-                </Link>
-              ))}
-            </div>
           </div>
 
           <div className="flex items-center gap-2">
@@ -145,7 +182,14 @@ export function BankShell({ children }: { children: React.ReactNode }) {
         </header>
 
         <main id="main-content" className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 lg:px-6 lg:py-7">
-          {children}
+          <motion.div
+            key={pathname}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
+          >
+            {children}
+          </motion.div>
         </main>
       </div>
     </div>

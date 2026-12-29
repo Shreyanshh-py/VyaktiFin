@@ -2,7 +2,8 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { motion } from "framer-motion";
 import {
   LayoutDashboard,
   PieChart,
@@ -13,7 +14,7 @@ import {
   Compass,
   Lock,
   Settings,
-  Building2,
+  LogOut,
   Sun,
   Moon,
   RotateCcw,
@@ -30,6 +31,7 @@ import type { SupportedLocale } from "@/types/domain";
 
 export function CustomerShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const {
     locale,
     setLocale,
@@ -47,6 +49,16 @@ export function CustomerShell({ children }: { children: React.ReactNode }) {
   const [scenarioOpen, setScenarioOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  // Auth & Guided Account Opening render full-page without dashboard sidebar
+  if (pathname === "/customer/auth" || pathname === "/customer/open-account") {
+    return <>{children}</>;
+  }
+
+  async function handleSignOut() {
+    await fetch("/api/auth/logout", { method: "POST" });
+    router.push("/customer/auth");
+  }
 
   const pendingFraud =
     bundle?.fraudAlerts.filter((a) => a.status === "customer_confirmation_pending").length ?? 0;
@@ -145,13 +157,14 @@ export function CustomerShell({ children }: { children: React.ReactNode }) {
             </div>
           </button>
 
-          <Link
-            href="/bank"
-            className="flex items-center justify-center gap-2 rounded-md border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors duration-150 ease-ui hover:bg-muted hover:text-foreground"
+          <button
+            type="button"
+            onClick={() => void handleSignOut()}
+            className="flex w-full items-center justify-center gap-2 rounded-md border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors duration-150 ease-ui hover:bg-muted hover:text-foreground"
           >
-            <Building2 className="h-3.5 w-3.5" />
-            {t.nav.bankPortal}
-          </Link>
+            <LogOut className="h-3.5 w-3.5" />
+            Sign out
+          </button>
         </div>
       </aside>
 
@@ -236,7 +249,14 @@ export function CustomerShell({ children }: { children: React.ReactNode }) {
         </header>
 
         <main id="main-content" className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 pb-24 lg:px-6 lg:py-7 lg:pb-10">
-          {children}
+          <motion.div
+            key={pathname}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
+          >
+            {children}
+          </motion.div>
         </main>
       </div>
 
@@ -299,14 +319,17 @@ export function CustomerShell({ children }: { children: React.ReactNode }) {
                 );
               })}
               <div className="my-2 border-t border-border pt-2">
-                <Link
-                  href="/bank"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium text-primary hover:bg-muted"
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    void handleSignOut();
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
                 >
-                  <Building2 className="h-4 w-4" />
-                  {t.nav.bankPortal}
-                </Link>
+                  <LogOut className="h-4 w-4" />
+                  Sign out
+                </button>
               </div>
             </div>
           </div>

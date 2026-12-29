@@ -10,24 +10,6 @@
 
 create schema if not exists private;
 
--- Helper function for checking bank staff role from app_metadata (never user_metadata)
-create or replace function private.is_bank_staff()
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  select exists (
-    select 1
-    from public.staff_users s
-    where s.user_id = (select auth.uid())
-      and s.is_active = true
-  );
-$$;
-
-revoke execute on function private.is_bank_staff() from public, anon, authenticated, service_role;
-
 -- 1. users
 create table if not exists public.users (
   id uuid primary key default gen_random_uuid(),
@@ -49,6 +31,26 @@ create table if not exists public.staff_users (
   updated_at timestamptz not null default now()
 );
 alter table public.staff_users enable row level security;
+
+-- Helper function for checking active bank staff (isolated in private schema, never uses user_metadata)
+create or replace function private.is_bank_staff()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.staff_users s
+    where s.user_id = (select auth.uid())
+      and s.is_active = true
+  );
+$$;
+
+revoke execute on function private.is_bank_staff() from public, anon;
+grant usage on schema private to authenticated;
+grant execute on function private.is_bank_staff() to authenticated;
 
 -- 3. customer_profiles
 create table if not exists public.customer_profiles (

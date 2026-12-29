@@ -1,10 +1,12 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import crypto from "node:crypto";
 import type {
   AssistantConversation,
   AuditEventCategory,
   AuditLogEntry,
+  BankAccount,
   BankOverviewMetrics,
   ConsentHistoryEntry,
   ConsentPurpose,
@@ -764,6 +766,198 @@ export class DemoRepository implements IVyaktiFinRepository {
     if (!profile) throw new Error("CUSTOMER_NOT_FOUND");
     profile.goals = profile.goals.filter((g) => g.id !== params.goalId);
     profile.updatedAt = new Date().toISOString();
+    saveStore(state);
+    return profile;
+  }
+
+  private hashPassword(password: string): string {
+    const salt = crypto.randomBytes(16).toString("hex");
+    const derived = crypto.scryptSync(password, salt, 32).toString("hex");
+    return `${salt}:${derived}`;
+  }
+
+  private verifyPassword(password: string, stored: string): boolean {
+    const [salt, key] = stored.split(":");
+    if (!salt || !key) return false;
+    const derived = crypto.scryptSync(password, salt, 32);
+    const keyBuf = Buffer.from(key, "hex");
+    if (derived.length !== keyBuf.length) return false;
+    return crypto.timingSafeEqual(derived, keyBuf);
+  }
+
+  async createCustomerAccount(params: {
+    fullName: string;
+    email: string;
+    password: string;
+    city: string;
+    tier: "Tier 1" | "Tier 2" | "Tier 3";
+    accountType: "savings" | "current";
+    occupation: string;
+    locale: SupportedLocale;
+    goalTitle: string;
+    initialDeposit: number;
+    consentsGranted: ConsentPurpose[];
+    kycSimulated: boolean;
+  }): Promise<CustomerProfile> {
+    const state = loadStore();
+    const emailKey = params.email.trim().toLowerCase();
+    if (!state.customerCredentials) state.customerCredentials = {};
+    if (state.customerCredentials[emailKey]) {
+      throw new Error("EMAIL_ALREADY_EXISTS");
+    }
+
+    const now = new Date().toISOString();
+    const customerId = generateId("cust");
+    const accountId = generateId("acc");
+    const last4 = String(Math.floor(1000 + Math.random() * 8999));
+    const initials = params.fullName
+      .trim()
+      .split(/\s+/)
+      .map((p) => p[0] ?? "")
+      .join("")
+      .slice(0, 2)
+      .toUpperCase();
+
+    const profile: CustomerProfile = {
+      id: customerId,
+      userId: generateId("usr"),
+      fullName: params.fullName.trim(),
+      displayFirstName: params.fullName.trim().split(/\s+/)[0] ?? params.fullName.trim(),
+      age: 28,
+      occupation: params.occupation.trim() || "New Account Holder",
+      employmentType: params.accountType === "current" ? "small_business" : "salaried",
+      city: params.city.trim() || "Mumbai",
+      tier: params.tier,
+      preferredLocale: params.locale,
+      scenarioId: "healthy_savings",
+      scenarioTitle: "New Onboarded Account (Simulated)",
+      scenarioSummary: "Created through VyaktiFin guided multilingual account opening with simulated PAN/Aadhaar verification.",
+      accountNumberMasked: `XXXX XXXX ${last4}`,
+      memberSince: now.slice(0, 10),
+      monthlyEmiCommitment: 0,
+      upcomingEmiDate: "",
+      avatarInitials: initials || "VF",
+      personaBadge: "New Digital User",
+      goals: [
+        {
+          id: generateId("goal"),
+          title: params.goalTitle || "Emergency Savings Buffer",
+          targetAmount: Math.max(50000, params.initialDeposit * 5),
+          currentAmount: params.initialDeposit,
+          targetDate: "2028-03-31",
+          category: "emergency",
+        },
+      ],
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    const account: BankAccount = {
+      id: accountId,
+      customerId,
+      accountType: params.accountType,
+      accountNumberMasked: `XXXX XXXX ${last4}`,
+      balance: params.initialDeposit,
+      currency: "INR",
+      updatedAt: now,
+    };
+
+    const preferences: CustomerPreferences = {
+      id: generateId("pref"),
+      customerId,
+      preferredLocale: params.locale,
+      riskComfort: "conservative",
+      interestedCategories: ["savings_account", "recurring_deposit"],
+      excludedCategories: [],
+      communicationFrequency: "monthly",
+      maxActiveRecommendations: 3,
+      darkMode: true,
+      updatedAt: now,
+    };
+
+    const allPurposes: { purpose: ConsentPurpose; title: string; desc: string; cats: string[] }[] = [
+      { purpose: "transaction_analysis", title: "Transaction Analysis", desc: "Analyse transactions for spending patterns.", cats: ["Amounts", "Categories"] },
+      { purpose: "personalised_recommendations", title: "Personalised Recommendations", desc: "Match illustrative products to goals.", cats: ["Derived features", "Goals"] },
+      { purpose: "financial_wellness", title: "Financial Wellness Insights", desc: "Supportive early cash-flow alerts.", cats: ["Expense trend", "Savings rate"] },
+      { purpose: "assistant_context", title: "Conversational Assistant Context", desc: "Ground assistant replies in account summary.", cats: ["Balance summary", "EMIs"] },
+      { purpose: "fraud_analysis", title: "Fraud & Security Analysis", desc: "Detect unusual transaction anomalies.", cats: ["Amounts", "Merchant novelty"] },
+      { purpose: "communication_preferences", title: "Optional Communication Preferences", desc: "Monthly updates in chosen language.", cats: ["Language", "Frequency"] },
+    ];
+
+    state.profiles.push(profile);
+    state.accounts.push(account);
+    state.preferences.push(preferences);
+    state.transactions.push({
+      id: generateId("txn_open"),
+      customerId,
+      accountId,
+      amount: Math.max(1000, params.initialDeposit),
+      type: "credit",
+      category: "transfers",
+      merchant: "Opening Balance (Simulated)",
+      description: "Initial simulated deposit on account opening",
+      timestamp: now,
+      isRecurring: false,
+      createdAt: now,
+    });
+    for (const p of allPurposes) {
+      const granted = params.consentsGranted.includes(p.purpose);
+      state.consents.push({
+        id: `cons_${customerId}_${p.purpose}`,
+        customerId,
+        purpose: p.purpose,
+        title: p.title,
+        description: p.desc,
+        dataCategories: p.cats,
+        status: granted ? "granted" : "withdrawn",
+        grantedAt: granted ? now : null,
+        withdrawnAt: granted ? null : now,
+        updatedAt: now,
+      });
+    }
+    state.journeys.push({
+      id: generateId("jrn"),
+      customerId,
+      type: "onboarding",
+      currentStep: 6,
+      totalSteps: 6,
+      status: "completed",
+      locale: params.locale,
+      data: { kycSimulated: params.kycSimulated, accountType: params.accountType },
+      startedAt: now,
+      updatedAt: now,
+    });
+    state.customerCredentials[emailKey] = {
+      email: emailKey,
+      passwordHash: this.hashPassword(params.password),
+      customerId,
+    };
+    state.activeCustomerId = customerId;
+    state.activeRole = "customer";
+
+    appendAudit(state, {
+      category: "journey",
+      customerId,
+      actor: profile.fullName,
+      action: "account_opened_simulated",
+      description: `Completed guided ${params.locale.toUpperCase()} account opening (simulated PAN/Aadhaar check; no raw IDs stored).`,
+      outcome: "success",
+    });
+
+    saveStore(state);
+    return profile;
+  }
+
+  async verifyCustomerLogin(email: string, password: string): Promise<CustomerProfile | null> {
+    const state = loadStore();
+    const emailKey = email.trim().toLowerCase();
+    const cred = state.customerCredentials?.[emailKey];
+    if (!cred) return null;
+    if (!this.verifyPassword(password, cred.passwordHash)) return null;
+    const profile = state.profiles.find((p) => p.id === cred.customerId);
+    if (!profile) return null;
+    state.activeCustomerId = profile.id;
+    state.activeRole = "customer";
     saveStore(state);
     return profile;
   }

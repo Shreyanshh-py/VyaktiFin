@@ -137,4 +137,45 @@ describe("Security, Sessions, Goals, Budgets & Edge Cases", () => {
     expect(getLocalizedCategoryLabel("groceries", "hi")).toBe("किराना");
     expect(getLocalizedCategoryLabel("groceries", "gu")).toBe("કરિયાણું");
   });
+
+  it("creates a new customer account with hashed password and verifies login safely", async () => {
+    const profile = await repo.createCustomerAccount({
+      fullName: "Priya Nair",
+      email: "priya.nair@demo.example",
+      password: "SafePassword123",
+      city: "Kochi",
+      tier: "Tier 2",
+      accountType: "savings",
+      occupation: "Teacher",
+      locale: "en",
+      goalTitle: "Emergency Cushion",
+      initialDeposit: 30000,
+      consentsGranted: ["transaction_analysis", "fraud_analysis"],
+      kycSimulated: true,
+    });
+    expect(profile.fullName).toBe("Priya Nair");
+
+    const okLogin = await repo.verifyCustomerLogin("priya.nair@demo.example", "SafePassword123");
+    expect(okLogin?.id).toBe(profile.id);
+
+    const badLogin = await repo.verifyCustomerLogin("priya.nair@demo.example", "WrongPass");
+    expect(badLogin).toBeNull();
+
+    await expect(
+      repo.createCustomerAccount({
+        fullName: "Duplicate",
+        email: "priya.nair@demo.example",
+        password: "SafePassword123",
+        city: "Kochi",
+        tier: "Tier 2",
+        accountType: "savings",
+        occupation: "Teacher",
+        locale: "en",
+        goalTitle: "Goal",
+        initialDeposit: 10000,
+        consentsGranted: ["transaction_analysis"],
+        kycSimulated: true,
+      })
+    ).rejects.toThrow("EMAIL_ALREADY_EXISTS");
+  });
 });

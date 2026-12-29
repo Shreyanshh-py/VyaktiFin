@@ -471,6 +471,7 @@ export interface DemoStoreState {
   modelVersions: ModelVersionInfo[];
   dataSharingHistory: { id: string; customerId: string; recipient: string; purpose: string; date: string; status: string }[];
   analyticsEvents: { id: string; event: string; locale: SupportedLocale; customerId: string; timestamp: string }[];
+  customerCredentials?: Record<string, { email: string; passwordHash: string; customerId: string }>;
 }
 
 export interface CustomerIntelligenceBundle {
