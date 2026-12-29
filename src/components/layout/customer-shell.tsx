@@ -56,7 +56,11 @@ export function CustomerShell({ children }: { children: React.ReactNode }) {
   }
 
   async function handleSignOut() {
-    await fetch("/api/auth/logout", { method: "POST" });
+    await fetch("/api/auth/logout", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ scope: "customer" }),
+    });
     router.push("/customer/auth");
   }
 
@@ -181,6 +185,9 @@ export function CustomerShell({ children }: { children: React.ReactNode }) {
             </button>
             <span className="hidden text-xs text-muted-foreground sm:inline">
               {bundle?.profile.scenarioTitle ?? "Personal banking"}
+            </span>
+            <span className="rounded border border-border bg-muted px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Simulated Banking Data
             </span>
           </div>
 

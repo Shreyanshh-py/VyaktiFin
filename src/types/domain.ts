@@ -144,6 +144,12 @@ export interface TransactionRecord {
   deviceTag?: "known_mobile" | "known_web" | "new_device";
   locationCity?: string;
   flaggedForReview?: boolean;
+  sourceTransactionId?: string;
+  status?: "PENDING" | "POSTED" | "REVERSED";
+  source?: "DEMO" | "BANK" | "ACCOUNT_AGGREGATOR";
+  isOwnAccountTransfer?: boolean;
+  isRefund?: boolean;
+  idempotencyKey?: string;
   createdAt: string;
 }
 

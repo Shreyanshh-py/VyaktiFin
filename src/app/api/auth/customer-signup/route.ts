@@ -5,7 +5,12 @@ import { getSupabaseAdmin } from "@/lib/supabase/server";
 import { resolveCityTier } from "@/data/indian-cities";
 import { OCCUPATION_OPTIONS, GOAL_OPTIONS } from "@/data/occupations";
 import { DemoRepository } from "@/repositories/demo-repository";
-import { attachSessionCookie } from "@/lib/security/session";
+import {
+  attachCustomerCookie,
+  buildCustomerSession,
+  createPersistedSession,
+} from "@/lib/security/session";
+import { DEFAULT_TENANT_ID } from "@/lib/security/permissions";
 
 const PAN_REGEX = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
 const AADHAAR_REGEX = /^[0-9]{12}$/;
@@ -284,16 +289,31 @@ export async function POST(req: Request) {
     }
 
     const activeId = profileId ?? localProfile.id;
+    const sessionPayload = buildCustomerSession({
+      customerId: activeId,
+      userId: userId ?? undefined,
+      tenantId: DEFAULT_TENANT_ID,
+    });
+    const token = await createPersistedSession({ payload: sessionPayload });
+
+    if (admin && profileId) {
+      await admin.from("event_outbox").insert({
+        tenant_id: DEFAULT_TENANT_ID,
+        event_type: "journey.completed",
+        aggregate_type: "customer_profile",
+        aggregate_id: profileId,
+        payload: { customerId: profileId, journeyType: "onboarding", city: data.city, locale: data.locale },
+        correlation_id: `vf_signup_${profileId.slice(0, 8)}`,
+        status: "PENDING",
+      });
+    }
+
     const res = NextResponse.json({
       ok: true,
       profile: { ...localProfile, id: activeId },
       supabaseAuth: Boolean(admin),
     });
-    attachSessionCookie(res, {
-      role: "customer",
-      customerId: activeId,
-      issuedAt: Date.now(),
-    });
+    attachCustomerCookie(res, token);
     return res;
   } catch (err) {
     console.error("[signup] unexpected error:", err);

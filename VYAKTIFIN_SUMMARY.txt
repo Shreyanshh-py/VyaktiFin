@@ -1,0 +1,270 @@
+================================================================================
+VYAKTIFIN — COMPLETE BUILD SUMMARY
+Tagline: Your money. Understood.
+Repository: https://github.com/Shreyanshh-py/VyaktiFin.git
+Supabase Project: VyaktiFin (ref: nocojkirvmuxhufcxryt, Postgres 17.12, eu-west-1)
+================================================================================
+
+1. WHAT VYAKTIFIN IS
+-------------------
+VyaktiFin is a full-stack Indian fintech application built with Next.js 15
+(App Router), React 19, TypeScript (strict mode), Tailwind CSS, Recharts,
+Framer Motion, Zod, and Supabase (PostgreSQL + Auth + Row Level Security).
+
+It contains two separate, connected portals:
+  A. Consumer Banking Application (/customer/*)
+  B. Bank Employee Intelligence Portal (/bank/*)
+
+The core idea is a Customer-First Intelligence Engine that recommends products
+only when suitable, pauses credit/lending promotions during financial stress,
+detects anomalous transactions for customer verification first, supports Indian
+regional languages, and enforces granular consent controls at runtime.
+
+
+2. ROUTES BUILT (37 Static Pages + 22 Dynamic API/Route Handlers)
+-----------------------------------------------------------------
+Public:
+  /                           Landing page (OKLCH editorial anti-slop design:
+                              single-row 64px header, 2-line Fraunces serif hero,
+                              live engine outcomes ledger, asymmetric 01-05
+                              capability index, scroll-linked trust manifesto,
+                              5-persona launcher table)
+  /demo                       Quick access split between customer & bank login
+
+Customer Portal (/customer/*):
+  /customer/auth              New User (Create Account) vs Existing User (Sign In)
+                              supporting both real Supabase Auth email/password
+                              login and pre-seeded persona quick access
+  /customer/open-account      Clean 4-step guided account opening wizard:
+                                1. Regional language selector (6 languages:
+                                   English, Hindi, Gujarati, Marathi, Tamil, Telugu)
+                                   with voice read-aloud ("Listen") button
+                                2. Personal details with:
+                                   - Searchable Indian city picker (100+ cities)
+                                     with automatic Tier 1 / Tier 2 / Tier 3
+                                     classification (no manual typing or tier input)
+                                   - Occupation dropdown + "Other" option
+                                3. PAN & Aadhaar format verification (sent over
+                                   HTTPS to server, validated, hashed with SHA-256,
+                                   and masked in Postgres)
+                                4. Account type (Savings min Rs 1,000 / Current
+                                   min Rs 5,000), selectable primary financial goal
+                                   options, and opening deposit
+                              Creates real Supabase Auth user + database rows
+                              with all 6 core features enabled immediately.
+  /customer                   Dashboard with flat hairline KPI strip, income vs
+                              expense chart, wellness badge, security banner,
+                              recommendation card (or "no recommendation" state),
+                              and recent transactions
+  /customer/financial-life    7d / 30d / 90d / 6m filters, cashflow bar chart,
+                              interactive spending donut, savings trajectory,
+                              financial goals, recurring EMIs, transaction timeline
+  /customer/recommendations   Active & suppressed recommendations, "Why am I
+                              seeing this?" modal, Explore/Save/Dismiss actions,
+                              and deliberate "No recommendation" state
+  /customer/wellness          Supportive Normal/Watch/Elevated view, 5 indicators,
+                              interactive Monthly Budget Planner sliders (100%
+                              total), Add/Delete Savings Goal modal, Support form
+  /customer/security          Suraksha fraud protection, anomaly breakdown modal,
+                              verification actions, explicit confirmation modal
+                              with feedback note, suspicious transaction simulator,
+                              and investigation case history
+  /customer/assistant         Multilingual conversational assistant (EN/HI/GU),
+                              robust useVoiceSpeech hook (live interim STT +
+                              browser error hints + "Listen to what you typed"
+                              TTS button + Listen on every message), prompt chips,
+                              consent awareness, and safe rendering
+  /customer/banking           Guided onboarding, KYC walkthrough, and illustrative
+                              loan enquiry flows with progress persistence
+  /customer/privacy           6 granular, revocable DPDP-aligned consent toggles
+                              wired into runtime engines, history, data-sharing
+                              transparency, and access/correction/deletion requests
+  /customer/settings          Profile summary, language, light/dark theme,
+                              communication frequency, max recommendations cap
+
+Bank Employee Portal (/bank/* — gated behind employee login):
+  /bank/login                 Separate staff authentication (Employee ID +
+                              Official Email + Password; constant-time check;
+                              demo autofill: EMP-VF-001 / analyst@vyaktifin.demo
+                              / VyaktiFin@2026)
+  /bank                       Overview KPIs computed from data, Recharts outcome /
+                              stress / language breakdowns, segments, audit feed
+  /bank/customers             Searchable Customer 360 directory
+  /bank/customers/[id]        Detailed Customer 360 with cashflow chart, consent
+                              state, recommendations, categories, and stress math
+  /bank/recommendations       Recommendation Studio with Status, Segment, and
+                              Category filters + technical explanation modal
+  /bank/wellness              Stress Intelligence queue with editable reviewer notes
+                              and workflow (new -> under_review -> contacted -> resolved)
+  /bank/fraud                 Fraud Intelligence alerts + case management with
+                              editable analyst notes
+  /bank/journeys              Funnel completion, abandonment, and locale metrics
+  /bank/responsible-ai        Suppression counts, human review rate, live fairness
+                              cohort table (Tier 1/2/3), model versions, regulatory
+                              readiness matrix
+  /bank/audit                 Filterable Audit Logs with click-to-inspect detail
+                              modal (JSON metadata) and CSV export
+  /bank/settings              Adapter status (Supabase / LLM) and demo reset
+
+Route Boundaries:
+  src/app/not-found.tsx       Branded 404 page
+  src/app/error.tsx           Error boundary with retry
+  src/app/customer/loading.tsx & src/app/bank/loading.tsx   Skeleton loaders
+
+
+3. API ROUTES (21 Endpoints)
+----------------------------
+Auth & Session:
+  POST /api/auth/customer-signup     Real Supabase Auth createUser + KYC hash +
+                                     duplicate PAN/Aadhaar checks + DB inserts
+  POST /api/auth/customer-login      Real Supabase Auth signInWithPassword + local
+                                     store sync + persona login fallback
+  POST /api/auth/bank-login          Employee credential verification + signed cookie
+  POST /api/auth/logout              Clears session cookie
+  GET  /api/auth/session             Returns current signed cookie role & customerId
+
+Demo State:
+  GET/POST /api/demo/state           Loads/switches active session (preserves
+                                     existing signed bank_admin/customer cookie)
+  POST     /api/demo/reset           Resets local demo store
+
+Customer APIs (all guarded by authorizeCustomerRequest):
+  GET      /api/customer/[id]                  Intelligence bundle + Supabase hydration
+  GET/POST/PUT /api/customer/[id]/consents     Consent toggles + DPDP privacy requests
+  POST     /api/customer/[id]/recommendations  Explore/save/dismiss actions
+  POST/PUT /api/customer/[id]/fraud            Respond to alert / simulate anomaly
+  GET/POST /api/customer/[id]/assistant        Multi-turn grounded chat + reset
+  POST     /api/customer/[id]/journeys         Save onboarding/KYC/loan progress
+  POST     /api/customer/[id]/preferences      Language, frequency, cap settings
+  POST     /api/customer/[id]/support          Create support ticket
+  POST/DEL /api/customer/[id]/goals            Add/delete savings goals
+  POST     /api/customer/[id]/budget           Persist 100%-balanced budget targets
+
+Bank APIs (guarded by authorizeBankRequest):
+  GET  /api/bank/overview        Computed cohort KPIs, bundles, models, journeys
+  POST /api/bank/stress-review   Update stress review status & reviewer notes
+  POST /api/bank/fraud-cases     Update fraud case status & analyst notes
+  GET  /api/bank/audit           Filtered audit logs
+
+
+4. DETERMINISTIC AI / ML INTELLIGENCE ENGINES (src/services/intelligence/)
+--------------------------------------------------------------------------
+  1. transaction-intelligence.ts     Rolling 7d/30d/90d/180d income, CV, expenses,
+                                     expense growth, savings rate & delta, EMI
+                                     ratio, balance buffer, 14 categories
+  2. customer-segmentation.ts        Multi-label segments (Consistent Saver,
+                                     Growing Spender, Irregular Income Earner,
+                                     Goal-Oriented Planner, Financially Stretched,
+                                     New Digital User); zero protected attributes
+  3. consent-and-suppression-engine  Runtime purpose consent gates
+  4. financial-stress-engine.ts      5-indicator early-warning heuristic requiring
+                                     multi-signal corroboration (Normal/Watch/Elevated)
+  5. recommendation-engine.ts        Hard gates (consent, exclusion, stress lending
+                                     suppression, affordability, frequency cap) +
+                                     weighted formula:
+                                     S = 0.30R + 0.25A + 0.20G + 0.15T + 0.10P
+  6. fraud-detection-engine.ts       MAD robust z-score + merchant novelty +
+                                     late-night timing (00:00-05:00 IST) + device
+                                     novelty + short-window velocity (0-100 score)
+  7. explainability-engine.ts        Dual-audience ExplanationObject (plain language
+                                     for customers + technical breakdown for bank)
+  8. conversational-assistant.ts     Deterministic grounded EN/HI/GU fallback +
+                                     optional server-side OpenAI, Anthropic, and
+                                     Gemini adapters (8s AbortController timeout,
+                                     6-turn memory, prompt-injection blocking)
+
+
+5. SUPABASE DATABASE & SECURITY
+-------------------------------
+Migrations applied live to project VyaktiFin (nocojkirvmuxhufcxryt):
+  - 001_initial_schema.sql            24 tables, private.is_bank_staff() helper
+                                      in non-exposed schema, RLS enabled on every
+                                      public table, numeric(14,2) & timestamptz
+  - 002_complete_rls_and_indexes.sql  Complete TO authenticated RLS policies with
+                                      (select auth.uid()) wrapping, USING + WITH
+                                      CHECK on UPDATE, minimal grants, FK indexes
+  - 003_kyc_fields.sql                pan_masked, aadhaar_masked, pan_hash,
+                                      aadhaar_hash (unique partial indexes),
+                                      kyc_status, kyc_verified_at
+
+Seeded & Verified Rows:
+  - users: 6 (5 fictional customers + 1 bank admin)
+  - staff_users: 1
+  - customer_profiles: 5 (Riya Sharma, Meera Patel, Arjun Verma, Kavita Desai, Aman Khan)
+  - accounts: 5
+  - product_catalog: 8 illustrative products
+  - model_versions: 5
+
+Supabase Advisors:
+  - Security advisor: 0 lints / 0 warnings
+  - Performance advisor: INFO unused_index only (fresh DB)
+  - Live Supabase Auth check: AUTH_ADMIN_OK: true
+
+App Security:
+  - HTTP security headers in next.config.ts (CSP, X-Frame-Options: DENY,
+    nosniff, Referrer-Policy, Permissions-Policy with microphone=(self))
+  - Signed HMAC-SHA256 HttpOnly session cookies (src/lib/security/session.ts)
+  - Scrypt-hashed local fallback passwords + constant-time comparison
+  - Zod input validation + sliding-window rate limiter
+
+
+6. DESIGN SYSTEM & UI REFINEMENTS
+---------------------------------
+  - OKLCH tinted neutral dark mode (default obsidian charcoal) and light mode
+    (off-white porcelain) with a single restrained emerald accent.
+  - Fonts: Fraunces (variable display serif) + Plus Jakarta Sans (UI/body sans,
+    tabular-nums for INR values).
+  - Anti-slop cleanup: removed fake CSS pillars, rainbow glows, fake QR widget,
+    nested box-in-box bezels, transition-all, h-screen, Inter, and em dashes.
+  - Motion: GPU-only Framer Motion (transform + opacity, 180-250ms,
+    cubic-bezier(0.23, 1, 0.32, 1)) honoring prefers-reduced-motion.
+  - Completely separate Customer and Bank shells (cross-portal sidebar links
+    replaced with Sign Out buttons).
+
+
+7. DATA, VOICE & I18N MODULES
+-----------------------------
+  - src/data/indian-cities.ts         100+ Indian cities with automatic Tier 1/2/3
+  - src/data/occupations.ts           18 occupation options (+ Other) & 6 goal presets
+  - src/components/ui/city-picker.tsx Searchable dropdown city selector
+  - src/lib/hooks/use-voice-speech.ts Web Speech STT (live interim results, error
+                                      guidance for Brave/Firefox) + TTS read-aloud
+  - src/lib/i18n/translations.ts      English, Hindi, Gujarati core dictionary
+  - src/lib/i18n/page-labels.ts       Localized page labels & 14 category names
+  - src/lib/i18n/onboarding-locales.ts 6-language account opening packs (EN/HI/GU/MR/TA/TE)
+
+
+8. DOCUMENTATION, TESTS & CI
+----------------------------
+Docs in repo:
+  README.md, PRODUCT_SPEC.md, implementation.md, implementation_next.md,
+  implementation_next_v2.md, ARCHITECTURE.md, AI_ML_DOCUMENTATION.md,
+  RESPONSIBLE_AI.md, DEMO_GUIDE.md, PITCH.md, VYAKTIFIN_SUMMARY.txt
+
+Automated Verification:
+  - npm run typecheck       0 errors
+  - npx eslint src tests    0 errors, 0 warnings
+  - npm test (Vitest)       21/21 passed (intelligence.test.ts + api-and-security.test.ts)
+  - npm run build           Clean production build (37 static + 22 dynamic routes)
+  - GitHub Actions CI       .github/workflows/ci.yml
+  - E2E blueprint           e2e/hackathon-walkthrough.spec.ts
+
+Git Commits on main:
+  - 9810708  Initial commit: full VyaktiFin platform, anti-slop UI, Supabase RLS
+  - 34dcc46  Roadmap completion: session auth, full RLS, multi-LLM, i18n+voice, CI
+  - 1eb18c2  Separate customer/bank auth, 6-lang onboarding, voice+TTS, motion
+  - 822f4ed  Real Supabase Auth + KYC hashing, city/occupation/goal pickers, 500 fix
+
+
+9. KNOWN LIMITATIONS / NEXT ITEMS (See implementation_next_v2.md)
+-----------------------------------------------------------------
+  - Browser Web Speech API STT does not work in Brave/Firefox by default; server-side
+    STT (Sarvam AI / Whisper / Deepgram) is the next upgrade for universal voice.
+  - Some inner dashboard analytics still hydrate from the local DemoRepository store
+    when offline; full Postgres transaction seeding (~300 rows) and complete migration
+    of every write method in supabase-repository.ts will remove local tmp reliance.
+  - Marathi, Tamil, and Telugu currently cover the account-opening wizard; full
+    dashboard translation is planned next.
+  - Account Aggregator, Video-KYC, and regulated banking connections require formal
+    licensed partner onboarding before live production use.
+================================================================================

@@ -13,13 +13,13 @@ import {
   Route,
   Scale,
   ScrollText,
+  UserCog,
   Settings,
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
   Sun,
   Moon,
-  RotateCcw,
 } from "lucide-react";
 import { useVyaktiFin } from "@/components/providers/vyaktifin-provider";
 import { LogoMark, PageSkeleton } from "@/components/ui/primitives";
@@ -34,26 +34,36 @@ const BANK_NAV = [
   { href: "/bank/journeys", label: "Journey Analytics", icon: Route },
   { href: "/bank/responsible-ai", label: "Responsible AI", icon: Scale },
   { href: "/bank/audit", label: "Audit Logs", icon: ScrollText },
+  { href: "/bank/staff", label: "Staff & RBAC", icon: UserCog },
   { href: "/bank/settings", label: "Settings", icon: Settings },
 ];
+
+interface BankEmployeeInfo {
+  employeeCode: string;
+  displayName: string;
+  department: string;
+  roleCode: string;
+}
 
 export function BankShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { darkMode, toggleDarkMode, resetDemo, loading } = useVyaktiFin();
+  const { darkMode, toggleDarkMode } = useVyaktiFin();
   const [collapsed, setCollapsed] = useState(false);
   const [authState, setAuthState] = useState<"checking" | "ok" | "denied">("checking");
+  const [employee, setEmployee] = useState<BankEmployeeInfo | null>(null);
 
   const isLoginPage = pathname === "/bank/login";
 
   useEffect(() => {
     if (isLoginPage) return;
     let active = true;
-    fetch("/api/auth/session", { cache: "no-store" })
+    fetch("/api/auth/session?scope=bank", { cache: "no-store" })
       .then((r) => r.json())
-      .then((d: { authenticated: boolean; role: string | null }) => {
+      .then((d: { authenticated: boolean; employee?: BankEmployeeInfo | null }) => {
         if (!active) return;
-        if (d.authenticated && d.role === "bank_admin") {
+        if (d.authenticated && d.employee) {
+          setEmployee(d.employee);
           setAuthState("ok");
         } else {
           setAuthState("denied");
@@ -84,7 +94,11 @@ export function BankShell({ children }: { children: React.ReactNode }) {
   }
 
   async function handleSignOut() {
-    await fetch("/api/auth/logout", { method: "POST" });
+    await fetch("/api/auth/logout", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ scope: "bank" }),
+    });
     router.replace("/bank/login");
   }
 
@@ -133,6 +147,14 @@ export function BankShell({ children }: { children: React.ReactNode }) {
         </nav>
 
         <div className="space-y-1.5 border-t border-border p-2.5">
+          {!collapsed && employee && (
+            <div className="rounded-md bg-muted/60 px-2.5 py-2 text-[11px]">
+              <div className="truncate font-semibold text-foreground">{employee.displayName}</div>
+              <div className="truncate text-muted-foreground">
+                {employee.employeeCode} · {employee.roleCode}
+              </div>
+            </div>
+          )}
           <button
             type="button"
             onClick={() => void handleSignOut()}
@@ -156,7 +178,12 @@ export function BankShell({ children }: { children: React.ReactNode }) {
         <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border bg-background/95 px-4 backdrop-blur-sm lg:px-6">
           <div className="flex items-center gap-3 overflow-x-auto">
             <span className="whitespace-nowrap text-xs font-medium text-muted-foreground">
-              Employee Operations Console (EMP-VF-001)
+              {employee
+                ? `${employee.department} (${employee.employeeCode})`
+                : "Employee Operations Console"}
+            </span>
+            <span className="whitespace-nowrap rounded border border-border bg-muted px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Simulated Banking Data
             </span>
           </div>
 
@@ -168,15 +195,6 @@ export function BankShell({ children }: { children: React.ReactNode }) {
               aria-label="Toggle theme"
             >
               {darkMode ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
-            </button>
-            <button
-              type="button"
-              onClick={() => void resetDemo()}
-              disabled={loading}
-              className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors duration-150 ease-ui hover:bg-muted hover:text-foreground"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              Reset
             </button>
           </div>
         </header>

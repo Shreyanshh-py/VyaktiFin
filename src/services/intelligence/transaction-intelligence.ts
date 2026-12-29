@@ -50,7 +50,10 @@ export function computeFinancialFeatures(params: {
   windowDays?: number;
 }): FinancialFeatures {
   const { customerId, currentBalance, monthlyEmiFallback = 0, windowDays = 180 } = params;
-  const sorted = [...params.transactions].sort(
+  // Exclude REVERSED transactions so failed payments never inflate income or expenditure.
+  // Exclude own-account transfers from income/expenditure totals (still count savings transfers separately).
+  const activeTransactions = params.transactions.filter((t) => t.status !== "REVERSED");
+  const sorted = [...activeTransactions].sort(
     (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
   );
 
@@ -77,10 +80,17 @@ export function computeFinancialFeatures(params: {
       emi: 0,
       txns: [],
     };
-    if (t.type === "credit") {
-      bucket.income += t.amount;
-    } else if (t.category === "savings") {
-      bucket.savings += t.amount;
+    if (t.isOwnAccountTransfer || t.category === "savings") {
+      if (t.category === "savings" && t.type === "debit") {
+        bucket.savings += t.amount;
+      }
+    } else if (t.type === "credit") {
+      if (t.isRefund) {
+        // Refunds offset expenses rather than inflating income.
+        bucket.expenses = Math.max(0, bucket.expenses - t.amount);
+      } else {
+        bucket.income += t.amount;
+      }
     } else {
       bucket.expenses += t.amount;
       if (t.category === "emi") {

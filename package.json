@@ -10,7 +10,9 @@
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "seed": "node scripts/seed-supabase.mjs",
+    "worker:events": "node scripts/worker-events.mjs"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.1.6",

@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
 import { getActiveRepository } from "@/repositories";
-import { authorizeBankRequest } from "@/lib/security/session";
+import { authorizeBankRequestStrict } from "@/lib/security/session";
+import { getBankOverviewFromDb } from "@/services/bank/bank-data-service";
 
 export async function GET(req: Request) {
-  const auth = authorizeBankRequest(req);
+  const auth = await authorizeBankRequestStrict(req, "customers:read");
   if (!auth.allowed) return auth.response;
   try {
+    const dbOverview = await getBankOverviewFromDb(auth.session.tenantId);
     const repo = getActiveRepository();
     const [overview, bundles, journeys, fraudCases, modelVersions, analyticsEvents] =
       await Promise.all([
@@ -17,7 +19,20 @@ export async function GET(req: Request) {
         repo.getAnalyticsEvents(),
       ]);
     return NextResponse.json({
-      overview,
+      overview: dbOverview
+        ? {
+            ...overview,
+            totalCustomers: dbOverview.totalCustomers,
+            activeCustomerProfiles: dbOverview.activeCustomerProfiles,
+            recommendationsGenerated: Math.max(dbOverview.recommendationsGenerated, overview.recommendationsGenerated),
+            stressAlertsElevated: Math.max(dbOverview.stressAlertsElevated, overview.stressAlertsElevated),
+            suspiciousTransactions: Math.max(dbOverview.suspiciousTransactions, overview.suspiciousTransactions),
+            totalTransactionVolume: dbOverview.totalTransactionVolume,
+            totalSimulatedDeposits: dbOverview.totalSimulatedDeposits,
+            pendingOutboxEvents: dbOverview.pendingOutboxEvents,
+            recentActivity: dbOverview.recentActivity.length > 0 ? dbOverview.recentActivity : overview.recentActivity,
+          }
+        : overview,
       bundles,
       journeys,
       fraudCases,

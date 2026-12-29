@@ -2,7 +2,34 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSupabaseAdmin, getSupabaseAnon } from "@/lib/supabase/server";
 import { DemoRepository } from "@/repositories/demo-repository";
-import { attachSessionCookie } from "@/lib/security/session";
+import {
+  attachCustomerCookie,
+  buildCustomerSession,
+  createPersistedSession,
+} from "@/lib/security/session";
+import { DEFAULT_TENANT_ID } from "@/lib/security/permissions";
+import { apiError, getCorrelationId } from "@/lib/security/http";
+
+const DEMO_PERSONA_IDS = new Set([
+  "22222222-2222-4222-8222-222222222201",
+  "22222222-2222-4222-8222-222222222202",
+  "22222222-2222-4222-8222-222222222203",
+  "22222222-2222-4222-8222-222222222204",
+  "22222222-2222-4222-8222-222222222205",
+  "cust_riya",
+  "cust_meera",
+  "cust_arjun",
+  "cust_kavita",
+  "cust_aman",
+]);
+
+const LEGACY_TO_UUID: Record<string, string> = {
+  cust_riya: "22222222-2222-4222-8222-222222222201",
+  cust_meera: "22222222-2222-4222-8222-222222222202",
+  cust_arjun: "22222222-2222-4222-8222-222222222203",
+  cust_kavita: "22222222-2222-4222-8222-222222222204",
+  cust_aman: "22222222-2222-4222-8222-222222222205",
+};
 
 const loginSchema = z.object({
   email: z.string().trim().email().optional(),
@@ -11,38 +38,105 @@ const loginSchema = z.object({
 });
 
 export async function POST(req: Request) {
+  const correlationId = getCorrelationId(req);
   try {
     const body = await req.json();
     const parsed = loginSchema.safeParse(body);
     if (!parsed.success) {
-      return NextResponse.json({ error: "Enter a valid email and password." }, { status: 400 });
+      return apiError("Enter a valid email and password.", 400, "INVALID_LOGIN_INPUT", correlationId);
     }
 
-    const demoRepo = new DemoRepository();
+    const admin = getSupabaseAdmin();
 
+    // 1. Controlled synthetic persona sign-in (strictly allowlisted demo personas only!)
     if (parsed.data.personaCustomerId) {
+      const requestedId = parsed.data.personaCustomerId.trim();
+      if (!DEMO_PERSONA_IDS.has(requestedId)) {
+        return apiError(
+          "Direct login is restricted to approved simulated personas.",
+          403,
+          "PERSONA_NOT_ALLOWLISTED",
+          correlationId
+        );
+      }
+
+      if (admin) {
+        const dbId = LEGACY_TO_UUID[requestedId] ?? requestedId;
+        const { data: prof } = await admin
+          .from("customer_profiles")
+          .select("id,user_id,tenant_id,full_name,preferred_locale,scenario_id,city,tier,occupation,account_number_masked")
+          .eq("id", dbId)
+          .maybeSingle();
+
+        if (prof) {
+          const tenantId = String(prof.tenant_id ?? DEFAULT_TENANT_ID);
+          const sessionPayload = buildCustomerSession({
+            customerId: String(prof.id),
+            userId: prof.user_id ? String(prof.user_id) : undefined,
+            tenantId,
+          });
+          const token = await createPersistedSession({ payload: sessionPayload });
+          await admin.from("audit_logs").insert({
+            tenant_id: tenantId,
+            customer_id: String(prof.id),
+            category: "system",
+            actor: String(prof.full_name),
+            action: "customer_persona_login",
+            description: `Simulated persona session started for ${String(prof.full_name)}.`,
+            outcome: "success",
+            correlation_id: correlationId,
+          });
+
+          const res = NextResponse.json({
+            ok: true,
+            profile: {
+              id: String(prof.id),
+              fullName: String(prof.full_name),
+              preferredLocale: String(prof.preferred_locale),
+              scenarioId: String(prof.scenario_id),
+              city: String(prof.city),
+              tier: String(prof.tier),
+              occupation: String(prof.occupation),
+              accountNumberMasked: String(prof.account_number_masked),
+            },
+            dataSource: "supabase",
+            correlationId,
+          });
+          attachCustomerCookie(res, token);
+          res.headers.set("x-correlation-id", correlationId);
+          return res;
+        }
+      }
+
+      // Offline fallback when Supabase isn't configured
+      const demoRepo = new DemoRepository();
       const switched = await demoRepo.switchSession({
-        customerId: parsed.data.personaCustomerId,
+        customerId: requestedId,
         role: "customer",
       });
-      const res = NextResponse.json({ ok: true, profile: switched.profile });
-      attachSessionCookie(res, {
-        role: "customer",
+      const sessionPayload = buildCustomerSession({
         customerId: switched.profile.id,
-        issuedAt: Date.now(),
+        tenantId: DEFAULT_TENANT_ID,
       });
+      const token = await createPersistedSession({ payload: sessionPayload });
+      const res = NextResponse.json({
+        ok: true,
+        profile: switched.profile,
+        dataSource: "local_demo",
+        correlationId,
+      });
+      attachCustomerCookie(res, token);
       return res;
     }
 
+    // 2. Standard email + password sign-in via Supabase Auth
     if (!parsed.data.email || !parsed.data.password) {
-      return NextResponse.json({ error: "Enter both email and password." }, { status: 400 });
+      return apiError("Enter both email and password.", 400, "MISSING_CREDENTIALS", correlationId);
     }
 
     const email = parsed.data.email.toLowerCase();
     const anon = getSupabaseAnon();
-    const admin = getSupabaseAdmin();
 
-    // 1. Try real Supabase Auth first when configured
     if (anon && admin) {
       const { data: authData, error: authError } = await anon.auth.signInWithPassword({
         email,
@@ -52,88 +146,71 @@ export async function POST(req: Request) {
       if (!authError && authData.user) {
         const { data: prof } = await admin
           .from("customer_profiles")
-          .select("id,user_id,full_name,occupation,city,tier,preferred_locale,account_number_masked,goals,employment_type")
+          .select("id,user_id,tenant_id,full_name,preferred_locale,city,tier,occupation,account_number_masked")
           .eq("user_id", authData.user.id)
           .maybeSingle();
 
         const targetId = prof ? String(prof.id) : authData.user.id;
-        // Ensure local intelligence engine store has this profile ready
-        const existingLocal = await demoRepo.listCustomers();
-        if (prof && !existingLocal.some((c) => c.id === targetId)) {
-          const { data: acc } = await admin
-            .from("accounts")
-            .select("balance,account_type")
-            .eq("customer_id", targetId)
-            .maybeSingle();
-          const goalsArr = Array.isArray(prof.goals) ? (prof.goals as { title?: string }[]) : [];
-          await demoRepo
-            .createCustomerAccount({
-              fullName: String(prof.full_name),
-              email,
-              password: parsed.data.password,
-              city: String(prof.city),
-              tier: (prof.tier ?? "Tier 2") as "Tier 1" | "Tier 2" | "Tier 3",
-              accountType: (acc?.account_type ?? "savings") as "savings" | "current",
-              occupation: String(prof.occupation),
-              locale: (prof.preferred_locale ?? "en") as "en" | "hi" | "gu",
-              goalTitle: goalsArr[0]?.title ?? "Emergency Savings Buffer",
-              initialDeposit: Number(acc?.balance ?? 25000),
-              consentsGranted: [
-                "transaction_analysis",
-                "personalised_recommendations",
-                "financial_wellness",
-                "assistant_context",
-                "fraud_analysis",
-                "communication_preferences",
-              ],
-              kycSimulated: true,
-              forcedId: targetId,
-              forcedUserId: authData.user.id,
-              maskedAccount: String(prof.account_number_masked),
-            })
-            .catch(() => {});
-        } else {
-          await demoRepo.switchSession({ customerId: targetId, role: "customer" }).catch(() => {});
-        }
+        const tenantId = prof ? String(prof.tenant_id ?? DEFAULT_TENANT_ID) : DEFAULT_TENANT_ID;
+
+        const sessionPayload = buildCustomerSession({
+          customerId: targetId,
+          userId: authData.user.id,
+          tenantId,
+        });
+        const token = await createPersistedSession({ payload: sessionPayload });
+
+        await admin.from("audit_logs").insert({
+          tenant_id: tenantId,
+          customer_id: prof ? targetId : null,
+          category: "system",
+          actor: email,
+          action: "customer_login_succeeded",
+          description: `Customer signed in via Supabase Auth.`,
+          outcome: "success",
+          correlation_id: correlationId,
+        });
 
         const res = NextResponse.json({
           ok: true,
           profile: {
             id: targetId,
             fullName: prof ? String(prof.full_name) : email,
+            preferredLocale: prof ? String(prof.preferred_locale) : "en",
           },
           supabaseAuth: true,
+          correlationId,
         });
-        attachSessionCookie(res, {
-          role: "customer",
-          customerId: targetId,
-          issuedAt: Date.now(),
-        });
+        attachCustomerCookie(res, token);
+        res.headers.set("x-correlation-id", correlationId);
         return res;
       }
+
+      return apiError("Incorrect email or password.", 401, "INVALID_CREDENTIALS", correlationId);
     }
 
-    // 2. Fallback to local credential check for accounts created offline
+    // Offline fallback only when Supabase isn't configured
+    const demoRepo = new DemoRepository();
     const localProfile = await demoRepo.verifyCustomerLogin(email, parsed.data.password);
     if (!localProfile) {
-      return NextResponse.json(
-        { error: "Incorrect email or password." },
-        { status: 401 }
-      );
+      return apiError("Incorrect email or password.", 401, "INVALID_CREDENTIALS", correlationId);
     }
 
-    const res = NextResponse.json({ ok: true, profile: localProfile, supabaseAuth: false });
-    attachSessionCookie(res, {
-      role: "customer",
+    const sessionPayload = buildCustomerSession({
       customerId: localProfile.id,
-      issuedAt: Date.now(),
+      tenantId: DEFAULT_TENANT_ID,
     });
+    const token = await createPersistedSession({ payload: sessionPayload });
+    const res = NextResponse.json({
+      ok: true,
+      profile: localProfile,
+      supabaseAuth: false,
+      correlationId,
+    });
+    attachCustomerCookie(res, token);
     return res;
   } catch (err) {
     console.error("[customer-login] unexpected error:", err);
-    return NextResponse.json(
-      { error: "Sign-in failed. Please try again." },
-      { status: 500 }
-    );
+    return apiError("Sign-in failed. Please try again.", 500, "AUTH_ERROR", correlationId);
   }
 }
